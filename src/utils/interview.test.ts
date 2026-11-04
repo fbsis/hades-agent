@@ -16,7 +16,8 @@ import {
 } from './interview';
 
 describe('interview configuration', () => {
-  it('normalizes legacy sessions to the traditional format', () => {
+  it('normalizes legacy sessions to automatic language and the traditional format', () => {
+    expect(normalizeInterviewConfig({ mode: 'interview', language: 'en-US' }).language).toBe('auto');
     expect(normalizeInterviewConfig({ mode: 'interview' }).interviewFormat).toBe('standard');
     expect(normalizeInterviewConfig({ interviewFormat: 'whiteboard' } as never).interviewFormat).toBe('standard');
   });

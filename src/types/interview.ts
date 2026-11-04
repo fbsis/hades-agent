@@ -214,7 +214,7 @@ export const DEFAULT_INTERVIEW_CONFIG: InterviewConfig = {
   topics: '',
   resume: '',
   jobDescription: '',
-  language: 'pt-BR',
+  language: 'auto',
   answerStyle: 'auto',
   transcriptionProvider: 'whisper-local',
   extraInstructions: '',

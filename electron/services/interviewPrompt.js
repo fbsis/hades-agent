@@ -8,7 +8,7 @@ const DEFAULT_CONFIG = {
   topics: '',
   resume: '',
   jobDescription: '',
-  language: 'pt-BR',
+  language: 'auto',
   answerStyle: 'natural',
   transcriptionProvider: 'whisper-local',
   extraInstructions: '',

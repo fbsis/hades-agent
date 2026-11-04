@@ -48,7 +48,7 @@ function parseJsonResponse(rawText) {
 }
 
 function normalizeConfig(config = {}) {
-  return { ...DEFAULT_CONFIG, ...(config || {}), interviewFormat: 'standard' };
+  return { ...DEFAULT_CONFIG, ...(config || {}), language: 'auto', interviewFormat: 'standard' };
 }
 
 function normalizeSession(session) {

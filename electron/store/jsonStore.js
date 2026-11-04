@@ -84,7 +84,7 @@ class JsonStore {
         topics: '',
         resume: '',
         jobDescription: '',
-        language: 'pt-BR',
+        language: 'auto',
         answerStyle: 'natural',
         transcriptionProvider: 'whisper-local',
         extraInstructions: '',
@@ -249,11 +249,10 @@ class JsonStore {
     delete this.cache.settings.general.minichatModel;
     delete this.cache.settings.general.sttModel;
     delete this.cache.settings.general.fullTranscriptionModel;
-    if (!saved.general?.localWhisperDefaultMigrated) {
+    const languageNeedsMigration = this.cache.settings.interview.language !== 'auto';
+    this.cache.settings.interview.language = 'auto';
+    if (!saved.general?.localWhisperDefaultMigrated || languageNeedsMigration) {
       this.cache.settings.interview.transcriptionProvider = 'whisper-local';
-      if (this.cache.settings.interview.language === 'auto') {
-        this.cache.settings.interview.language = 'pt-BR';
-      }
       this.cache.settings.general.localWhisperDefaultMigrated = true;
       this.safeSaveSettings(this.cache.settings);
     }
@@ -385,6 +384,7 @@ class JsonStore {
       nextSettings.general.windowOpacity
     );
     nextSettings.interview.transcriptionProvider = 'whisper-local';
+    nextSettings.interview.language = 'auto';
     delete nextSettings.general.apiKey;
     delete nextSettings.general.minichatModel;
     delete nextSettings.general.sttModel;

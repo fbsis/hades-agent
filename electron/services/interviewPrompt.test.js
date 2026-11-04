@@ -110,9 +110,9 @@ describe('interview prompt contract', () => {
     expect(natural).toContain('first person');
     expect(natural).toContain('45 to 90 seconds');
     expect(natural).toContain('every answer');
-    expect(natural).toContain('**Resumo**');
+    expect(natural).toContain('localized Markdown heading for "Summary"');
     expect(natural).toContain('2 to 4 short bullet points');
-    expect(natural).toContain('**Aprofundamento**');
+    expect(natural).toContain('localized Markdown heading for "Deep Dive"');
     expect(natural).toContain('2 to 4 advanced bullet points');
     expect(natural).toContain('Do not write prose paragraphs');
     expect(openai).toContain('supplied resume');
