@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Check,
   Headphones,
@@ -117,6 +117,14 @@ const InterviewCopilot: React.FC<InterviewCopilotProps> = ({ embedded = false, o
       pendingQuickRequest.current = null;
     }
   };
+
+  const answerTranscriptTurn = useCallback((turn: InterviewSession['transcript'][number]) => {
+    copilot.selectTurn(turn);
+    void copilot.requestAnswer('answer', {
+      question: `${turn.text}${turn.pendingText}`.trim(),
+      turnId: turn.id
+    });
+  }, [copilot.requestAnswer, copilot.selectTurn]);
 
   const finishAndReturnToList = async (forceCompleted = false) => {
     if (copilot.session?.isTestMode) await copilot.exitTestSession();
@@ -342,13 +350,7 @@ const InterviewCopilot: React.FC<InterviewCopilotProps> = ({ embedded = false, o
                 turns={copilot.session.transcript}
                 selectedTurnId={copilot.selectedTurnId}
                 onSelect={copilot.selectTurn}
-                onAnswer={turn => {
-                  copilot.selectTurn(turn);
-                  copilot.requestAnswer('answer', {
-                    question: `${turn.text}${turn.pendingText}`.trim(),
-                    turnId: turn.id
-                  });
-                }}
+                onAnswer={answerTranscriptTurn}
               />
             </section>
 

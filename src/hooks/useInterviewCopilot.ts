@@ -90,6 +90,7 @@ export const useInterviewCopilot = (options: { embedded?: boolean; onClosePanel?
   const conversationRefreshTimerRef = useRef<number | null>(null);
   const requestConversationSuggestionsRef = useRef<() => void>(() => {});
   const audioCaptureErrorRef = useRef('');
+  const interviewerStatusRef = useRef<InterviewTranscriptionStatus['status'] | undefined>(undefined);
 
   const setProgrammaticQuestionDraft = useCallback((value: string) => {
     questionDraftEditedRef.current = false;
@@ -109,7 +110,14 @@ export const useInterviewCopilot = (options: { embedded?: boolean; onClosePanel?
     activeAnswerIdRef.current = activeAnswerId;
   }, [activeAnswerId]);
 
+  useEffect(() => {
+    interviewerStatusRef.current = sourceStatuses.interviewer?.status;
+  }, [sourceStatuses.interviewer?.status]);
+
   const refreshSessions = useCallback(async () => {
+    // The live session already owns the authoritative transcript in sessionRef.
+    // Avoid cloning every saved turn into the list state every few seconds.
+    if (sessionRef.current?.status === 'active') return;
     const sessions = await electronService.listInterviewSessions();
     const statusOrder: Record<InterviewSession['status'], number> = {
       pending: 0,
@@ -257,7 +265,7 @@ export const useInterviewCopilot = (options: { embedded?: boolean; onClosePanel?
       if (event.type === 'tool') setToolStatus(event.text || 'Hermes usando ferramenta');
       if (['end', 'error', 'cancelled'].includes(event.type) && activeAnswerIdRef.current === event.answerId) {
         setToolStatus('');
-        setFlowStatus(sourceStatuses.interviewer?.status === 'ready' ? 'listening' : 'idle');
+        setFlowStatus(interviewerStatusRef.current === 'ready' ? 'listening' : 'idle');
       }
     });
 
@@ -266,7 +274,7 @@ export const useInterviewCopilot = (options: { embedded?: boolean; onClosePanel?
       removeStatus();
       removeAnswer();
     };
-  }, [setProgrammaticQuestionDraft, sourceStatuses.interviewer?.status, updateSessionState]);
+  }, [setProgrammaticQuestionDraft, updateSessionState]);
 
   const recordingChunk = useCallback((sessionId: string, source: AudioSource, samples: Float32Array) => {
     if (!sessionRef.current?.config.retainAudio) return;

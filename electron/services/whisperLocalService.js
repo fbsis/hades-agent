@@ -13,6 +13,7 @@ const OVERLAP_MS = 320;
 const WINDOW_BYTES = SAMPLE_RATE * BYTES_PER_SAMPLE * WINDOW_MS / 1000;
 const OVERLAP_BYTES = SAMPLE_RATE * BYTES_PER_SAMPLE * OVERLAP_MS / 1000;
 const START_TIMEOUT_MS = 30000;
+const MAX_PENDING_INFERENCE_WINDOWS = 3;
 const MODEL_FILE = 'ggml-large-v3-turbo-q5_0.bin';
 const VAD_MODEL_FILE = 'ggml-silero-v6.2.0.bin';
 const ACTIVITY_FRAME_SAMPLES = 320;
@@ -280,6 +281,8 @@ class WhisperLocalService {
       deltaSequence: 0,
       statusSequence: 0,
       lastRendererSeq: 0,
+      pendingInferenceWindows: 0,
+      droppedInferenceWindows: 0,
       inferenceChain: Promise.resolve()
     };
   }
@@ -344,6 +347,16 @@ class WhisperLocalService {
     }
     const withOverlap = record.overlap.length ? Buffer.concat([record.overlap, pcm]) : pcm;
     record.overlap = pcm.subarray(Math.max(0, pcm.length - OVERLAP_BYTES));
+    if (record.pendingInferenceWindows >= MAX_PENDING_INFERENCE_WINDOWS) {
+      // Never let a slow local model retain an unbounded audio backlog. The
+      // newest windows will be processed as soon as capacity becomes free.
+      record.droppedInferenceWindows += 1;
+      if (record.droppedInferenceWindows === 1 || record.droppedInferenceWindows % 10 === 0) {
+        logger.warn('WHISPER LOCAL', `[${record.source}] dropping queued audio windows (${record.droppedInferenceWindows}) because inference is behind real time`);
+      }
+      return record.inferenceChain;
+    }
+    record.pendingInferenceWindows += 1;
     record.inferenceChain = record.inferenceChain
       .then(() => this.transcribe(record, withOverlap))
       .catch(error => {
@@ -353,6 +366,9 @@ class WhisperLocalService {
           record.unavailableNotified = true;
           queueMicrotask(() => record.onUnavailable(error));
         }
+      })
+      .finally(() => {
+        record.pendingInferenceWindows = Math.max(0, record.pendingInferenceWindows - 1);
       });
     return record.inferenceChain;
   }

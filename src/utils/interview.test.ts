@@ -203,7 +203,7 @@ describe('applyInterviewTranscriptDelta', () => {
     expect(turns[0].pendingText).toBe('como voce resolveu esse problema');
     expect(turns[0].fragments).toEqual([
       'como voce',
-      'como voce resolveu esse problema'
+      'resolveu esse problema'
     ]);
 
     turns = applyInterviewTranscriptDelta(turns, {

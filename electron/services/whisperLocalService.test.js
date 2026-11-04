@@ -99,6 +99,23 @@ describe('WhisperLocalService utilities', () => {
     expect(hasSpeechActivity(pcm)).toBe(true);
   });
 
+  it('bounds queued audio when local inference falls behind real time', () => {
+    const service = new WhisperLocalService();
+    const record = service.createRecord(null, {
+      sessionId: 'session-1',
+      source: 'interviewer'
+    });
+    const pcm = Buffer.alloc(64000);
+    for (let offset = 0; offset < pcm.length; offset += 2) pcm.writeInt16LE(3000, offset);
+    record.buffers = [pcm];
+    record.bufferedBytes = pcm.length;
+    record.pendingInferenceWindows = 3;
+    service.queueWindow(record, pcm.length);
+
+    expect(record.droppedInferenceWindows).toBe(1);
+    expect(record.pendingInferenceWindows).toBe(3);
+  });
+
   it('unloads the model process after the final transcription source stops', async () => {
     let killed = false;
     const service = new WhisperLocalService();

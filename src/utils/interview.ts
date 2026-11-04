@@ -182,7 +182,14 @@ export const applyInterviewTranscriptDelta = (
   if (current && (current.lastSequence || 0) >= delta.sequence) return turns;
 
   const source: InterviewSource = delta.source;
-  const incomingFragment = String(delta.text || '').trim();
+  const incomingText = String(delta.text || '').trim();
+  const previousPendingText = String(current?.pendingText || '').trim();
+  // Whisper sends a replacement hypothesis for the current speech turn. Keep
+  // only the newly added words in the quick-answer fragments; retaining five
+  // cumulative hypotheses multiplies memory use during long utterances.
+  const incomingFragment = delta.replacePending && previousPendingText && incomingText.toLocaleLowerCase().startsWith(previousPendingText.toLocaleLowerCase())
+    ? incomingText.slice(previousPendingText.length).trim()
+    : incomingText;
   const previousFragmentEntries = (current?.fragments || []).map((text, fragmentIndex) => ({
     text,
     timestamp: current?.fragmentTimestamps?.[fragmentIndex]
