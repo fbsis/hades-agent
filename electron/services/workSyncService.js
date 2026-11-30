@@ -55,9 +55,18 @@ async function request(apiPath, options = {}, workspace) {
   const cfg = config(),
     base = state.endpoint(cfg.baseURL);
   const connection = cfg.workspaces.find((w) => w.id === workspace);
+  // /api/schedule is the same event list, but served from the server's file
+  // cache with stale-while-revalidate: ~100ms instead of re-fetching every
+  // calendar source (~4-10s). /api/v1/calendar/events stays for older servers.
+  const agendaRequest = /^\/api\/schedule(?:\?|$)/.test(apiPath)
+    || /\/api\/v1\/calendar\/events(?:\?|$)/.test(apiPath);
+  const agendaTimeout = agendaRequest ? 30000 : 15000;
+  const agendaPayload = body => (
+    /^\/api\/schedule(?:\?|$)/.test(apiPath) ? (Array.isArray(body.events) ? body.events : []) : body.data
+  );
   if (workspace !== undefined && workspace !== null && !connection?.token)
     throw new Error('O acesso desta empresa ainda não está preparado. Atualize a integração.');
-  if (workspace === undefined && /\/api\/v1\/calendar\/events(?:\?|$)/.test(apiPath)) {
+  if (workspace === undefined && agendaRequest) {
     const tokens = (cfg.workspaces || []).filter(item => !item.archived && item.token);
     if (!tokens.length) throw new Error("Nenhum workspace Metis está sincronizado neste computador.");
     // One slow or unreachable workspace must not blank the whole calendar: keep
@@ -68,13 +77,14 @@ async function request(apiPath, options = {}, workspace) {
       const response = await fetch(url.toString(), {
         ...options,
         headers: { ...(options.headers || {}), Authorization: "Bearer " + item.token },
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(agendaTimeout),
       });
       const text = await response.text();
       if (text.length > 2_000_000) throw new Error("Resposta acima do limite");
       const body = JSON.parse(text);
       if (!response.ok) throw new Error(typeof body.detail === "string" ? body.detail : "Falha ao consultar agenda");
-      return Array.isArray(body.data) ? body.data : [];
+      const rows = agendaPayload(body);
+      return Array.isArray(rows) ? rows : [];
     }));
     const events = [];
     let failure;
@@ -98,7 +108,7 @@ async function request(apiPath, options = {}, workspace) {
       ...(connection ? { Authorization: "Bearer " + connection.token } : {}),
       ...options.headers,
     },
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(agendaTimeout),
   });
   const text = await response.text();
   if (text.length > 2_000_000) throw new Error("Resposta acima do limite");
@@ -125,7 +135,7 @@ async function request(apiPath, options = {}, workspace) {
     error.status = response.status;
     throw error;
   }
-  return body.data;
+  return agendaRequest ? agendaPayload(body) : body.data;
 }
 const provisioner = createProvisioner({ getConfig: config, persist, request });
 const quickMeeting = createQuickMeeting({
@@ -673,14 +683,23 @@ function init() {
     if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start || end - start > 31 * 86400000) {
       throw new Error("Intervalo da agenda inválido.");
     }
-    const requestedWorkspace = typeof range.workspace === "string" ? range.workspace : workspace;
-    const calendarWorkspace = workspace === AGENDA_WINDOW_KEY
-      ? (requestedWorkspace || "all")
+    const requested = workspace === AGENDA_WINDOW_KEY
+      ? String(range.workspace || "all")
       : workspace;
-    const path = `/api/v1/calendar/events?start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}&workspace=${encodeURIComponent(calendarWorkspace)}`;
-    return workspace === AGENDA_WINDOW_KEY && calendarWorkspace === "all"
-      ? request(path)
-      : request(path, {}, workspace === AGENDA_WINDOW_KEY ? undefined : workspace);
+    // The server always scopes the call to the token's workspace, so "all" is a
+    // fan-out here and a single workspace goes straight to that token.
+    const query = `start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}`;
+    const schedule = () => (!requested || requested === "all"
+      ? request(`/api/schedule?${query}`)
+      : request(`/api/schedule?${query}`, {}, requested));
+    try {
+      return await schedule();
+    } catch (error) {
+      // Older server without the cached schedule endpoint: use the plain list.
+      if (error?.status !== 404) throw error;
+      const legacy = `/api/v1/calendar/events?${query}&workspace=${encodeURIComponent(requested || "all")}`;
+      return !requested || requested === "all" ? request(legacy) : request(legacy, {}, requested);
+    }
   });
   ipcMain.handle("metis-notes:quick-meeting", async (event, args = {}) => {
     const owner = agendaOwner(event);
