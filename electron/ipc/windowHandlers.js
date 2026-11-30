@@ -249,6 +249,9 @@ function registerWindowHandlers() {
   ipcMain.on('show-work-agenda', () => {
     require('../services/workSyncService').openAgendaWindow();
   });
+  ipcMain.on('show-work-native-notes', () => {
+    require('../services/workSyncService').openNativeNotesWindow();
+  });
 
   /**
    * Shows the live transcription window and starts Susurro.

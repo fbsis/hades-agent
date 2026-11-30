@@ -10,6 +10,7 @@ const registerInterviewHandlers = require('./interviewHandlers');
 const registerTextActionHandlers = require('./textActionHandlers');
 const registerMediaPermissionHandlers = require('./mediaPermissionHandlers');
 const registerMcpHandlers = require('./mcpHandlers');
+const registerNotesHandlers = require('./notesHandlers');
 const { registerSettingsHandlers } = require('./settingsHandlers');
 
 /**
@@ -29,6 +30,7 @@ function initIPC() {
   registerVoiceHandlers();
   registerMediaPermissionHandlers();
   registerMcpHandlers();
+  registerNotesHandlers();
   registerSettingsHandlers();
 }
 

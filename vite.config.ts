@@ -12,6 +12,7 @@ export default defineConfig({
       input: {
         main: resolve(__dirname, 'index.html'),
         agenda: resolve(__dirname, 'agenda.html'),
+        notes: resolve(__dirname, 'notes.html'),
       },
     },
   },

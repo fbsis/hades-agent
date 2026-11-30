@@ -102,18 +102,29 @@ async function request(apiPath, options = {}, workspace) {
   });
   const text = await response.text();
   if (text.length > 2_000_000) throw new Error("Resposta acima do limite");
+  if (!text.trim()) {
+    // 204 from DELETE/PATCH-without-body: nothing to parse.
+    if (response.ok) return null;
+    const emptyError = new Error(`Falha ao consultar o Metis (${response.status})`);
+    emptyError.status = response.status;
+    throw emptyError;
+  }
   let body;
   try {
     body = JSON.parse(text);
   } catch {
     throw new Error("O servidor não retornou JSON. Confira a URL.");
   }
-  if (!response.ok)
-    throw new Error(
+  if (!response.ok) {
+    const error = new Error(
       typeof body.detail === "string"
         ? body.detail
         : "Falha ao consultar o Metis",
     );
+    // Callers need the status: 409 means "someone else edited this note".
+    error.status = response.status;
+    throw error;
+  }
   return body.data;
 }
 const provisioner = createProvisioner({ getConfig: config, persist, request });
@@ -192,7 +203,74 @@ function contextMenu(k, win, params = {}) {
     { label: "Preferências / conexões", click: openPanel },
   ]);
 }
+const nativeNotesWindows = new Map();
+/**
+ * Native notes window. Local content only (no remote app, no token injection),
+ * with the same content protection as every other Metis surface so it stays
+ * invisible while sharing the screen.
+ */
+function openNativeNotes(workspace = "all") {
+  const owner = String(workspace || "all");
+  const cfg = config();
+  const connection = cfg.workspaces.find((w) => w.id === owner);
+  if (connection?.archived)
+    throw new Error("Notas indisponíveis para este workspace arquivado.");
+  const k = `${owner}:native-notes`;
+  const existing = nativeNotesWindows.get(k);
+  if (existing && !existing.isDestroyed()) {
+    protectWindow(existing);
+    existing.show();
+    existing.focus();
+    return existing;
+  }
+  const area = screen.getPrimaryDisplay().workArea;
+  const width = Math.min(area.width, 1080);
+  const height = Math.min(area.height, 780);
+  const win = new BrowserWindow({
+    width,
+    height,
+    x: Math.max(area.x, area.x + area.width - width - 30),
+    y: Math.min(area.y + 40, area.y + area.height - height - 20),
+    title: `Metis — Notas${connection ? " — " + connection.name : ""}`,
+    show: false,
+    autoHideMenuBar: true,
+    skipTaskbar: process.platform === "darwin",
+    webPreferences: {
+      preload: path.join(__dirname, "../work/native-notes-preload.js"),
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      webSecurity: true,
+    },
+  });
+  bindContentProtection(win);
+  nativeNotesWindows.set(k, win);
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//.test(url)) void shell.openExternal(url);
+    return { action: "deny" };
+  });
+  win.on("close", (event) => {
+    if (!app.isQuitting) {
+      event.preventDefault();
+      win.hide();
+    }
+  });
+  win.on("closed", () => nativeNotesWindows.delete(k));
+  win.once("ready-to-show", () => {
+    win.show();
+    win.focus();
+  });
+  const notesURL = app.isPackaged
+    ? require("node:url").pathToFileURL(path.resolve(__dirname, "../../dist/notes.html")).toString()
+    : "http://localhost:3000/notes.html";
+  void win.loadURL(`${notesURL}?workspace=${encodeURIComponent(owner)}`);
+  return win;
+}
+function openNativeNotesWindow() {
+  return openNativeNotes("all");
+}
 function open(workspace, mode = "notes", toggle = false, instance = "") {
+  if (mode === "native-notes") return openNativeNotes(workspace || "all");
   const cfg = config(),
     connection = cfg.workspaces.find((w) => w.id === workspace);
   if (mode === "agenda" && connection?.archived)
@@ -618,6 +696,10 @@ function init() {
       openAgendaWindow();
       return { opened: "agenda" };
     }
+    if (command === "native-notes") {
+      openNativeNotes(String(args.workspace || "all"));
+      return { opened: "native-notes" };
+    }
     if (command === "preferences")
       return preferences(String(args.key), args.change || {});
     if (command === "hide") {
@@ -686,6 +768,8 @@ module.exports = {
   openPanel,
   openNotesMenu,
   openAgendaWindow,
+  openNativeNotes,
+  openNativeNotesWindow,
   hideAll,
   preferences,
   config,

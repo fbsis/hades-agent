@@ -41,6 +41,7 @@ export interface ElectronAPI {
   showWorkSettings: () => void;
   showWorkNotes: () => void;
   showWorkAgenda: () => void;
+  showWorkNativeNotes: () => void;
   getPendingQuickMeeting: () => Promise<QuickMeetingRequest | null>;
   acknowledgeQuickMeeting: (id: string) => Promise<void>;
   onQuickMeetingRequest: (callback: (request: QuickMeetingRequest) => void) => () => void;
