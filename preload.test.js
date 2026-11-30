@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import vm from 'node:vm';
 
 const require = createRequire(import.meta.url);
-const source = readFileSync(new URL('../preload.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('./preload.js', import.meta.url), 'utf8');
 
 function loadPreload() {
   const world = {};

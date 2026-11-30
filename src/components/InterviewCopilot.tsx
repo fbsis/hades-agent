@@ -43,6 +43,8 @@ const InterviewCopilot: React.FC<InterviewCopilotProps> = ({ embedded = false, o
   const [inactivityWarningAt, setInactivityWarningAt] = useState<number | null>(null);
   const [isAutoFinishing, setIsAutoFinishing] = useState(false);
   const [responseView, setResponseView] = useState<'answer' | 'suggestions'>('answer');
+  // Screen a flow started from, so leaving it (cancel, finish) returns there.
+  const [returnView, setReturnView] = useState<'list' | 'agenda'>('list');
   const [quickError, setQuickError] = useState('');
   const quickIds = useRef(new Set<string>());
   const pendingQuickRequest = useRef<QuickMeetingRequest | null>(null);
@@ -63,6 +65,7 @@ const InterviewCopilot: React.FC<InterviewCopilotProps> = ({ embedded = false, o
       setQuickError('');
       pendingQuickRequest.current = request;
       copilot.setConfig({ ...request.config });
+      setReturnView(view === 'agenda' ? 'agenda' : 'list');
       setView('form');
     } catch (error) { setQuickError((error as Error).message); }
   };
@@ -112,12 +115,14 @@ const InterviewCopilot: React.FC<InterviewCopilotProps> = ({ embedded = false, o
   const openSession = async (session: InterviewSessionSummary) => {
     const loaded = await copilot.loadSession(session);
     if (!loaded) return;
+    setReturnView('list');
     setView(loaded.status === 'completed' ? 'details' : loaded.status === 'active' ? 'live' : 'form');
   };
 
   const createSession = async () => {
     await copilot.newSession();
     copilot.setConfig({ ...DEFAULT_INTERVIEW_CONFIG });
+    setReturnView('list');
     setView('form');
   };
 
@@ -127,7 +132,7 @@ const InterviewCopilot: React.FC<InterviewCopilotProps> = ({ embedded = false, o
       pendingQuickRequest.current = null;
     }
     if (copilot.session?.status !== 'active') await copilot.newSession();
-    setView('list');
+    setView(returnView);
   };
   const startMeeting = async () => {
     await copilot.startListening();
@@ -150,7 +155,7 @@ const InterviewCopilot: React.FC<InterviewCopilotProps> = ({ embedded = false, o
     else await copilot.finishSession({ forceCompleted });
     setIsContextOpen(false);
     setInactivityWarningAt(null);
-    setView('list');
+    setView(returnView);
   };
 
   useEffect(() => {
@@ -177,8 +182,8 @@ const InterviewCopilot: React.FC<InterviewCopilotProps> = ({ embedded = false, o
   return (
     <div className={`app-container interview-copilot ${embedded ? 'embedded-susurro' : ''}`}>
       {(view === 'agenda' || view === 'list') && <nav className="meeting-view-tabs" aria-label="Reuniões e entrevistas">
-        <button type="button" className={view === 'agenda' ? 'active' : ''} onClick={() => setView('agenda')}><CalendarDays size={15} /> Agenda</button>
-        <button type="button" className={view === 'list' ? 'active' : ''} onClick={() => setView('list')}><ListChecks size={15} /> Reuniões avulsas</button>
+        <button type="button" className={view === 'agenda' ? 'active' : ''} onClick={() => { setReturnView('agenda'); setView('agenda'); }}><CalendarDays size={15} /> Agenda</button>
+        <button type="button" className={view === 'list' ? 'active' : ''} onClick={() => { setReturnView('list'); setView('list'); }}><ListChecks size={15} /> Reuniões avulsas</button>
       </nav>}
       <header className="interview-header">
         <div className="interview-header-title">
