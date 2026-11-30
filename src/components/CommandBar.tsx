@@ -207,7 +207,7 @@ const CommandBar: React.FC = () => {
           <History size={14} />
         </button>
 
-        <button type="button" className="footer-btn icon-btn" title="Nova janela de notas" aria-label="Nova janela de notas" data-tooltip="Notas por empresa" onClick={() => electronService.showWorkNotes()}><FileText size={14} /></button>
+        <button type="button" className="footer-btn icon-btn" title="Abrir notas" aria-label="Abrir notas" data-tooltip="Notas" onClick={() => electronService.showWorkNativeNotes()}><FileText size={14} /></button>
         <div className="footer-spacer" />
 
 

@@ -32,6 +32,46 @@ function loadPreload() {
   return { world, invoke };
 }
 
+function loadNotesPreload() {
+  const world = {};
+  const invoke = vi.fn(async () => ({ ok: true, data: [] }));
+  const electron = {
+    contextBridge: {
+      exposeInMainWorld: (key, api) => { world[key] = api; }
+    },
+    ipcRenderer: { invoke, send: vi.fn(), on: vi.fn(), removeListener: vi.fn() }
+  };
+  const source = readFileSync(new URL('./electron/work/native-notes-preload.js', import.meta.url), 'utf8');
+  vm.runInNewContext(source, {
+    require: name => (name === 'electron' ? electron : require(name)),
+    module: { exports: {} },
+    console,
+    URL,
+    process: { platform: 'darwin', env: {} },
+    setTimeout,
+    clearTimeout
+  }, { filename: 'native-notes-preload.js' });
+  return { world, invoke };
+}
+
+describe('native notes preload', () => {
+  it('exposes only the notes surface', () => {
+    const { world } = loadNotesPreload();
+    expect(Object.keys(world)).toEqual(['metisNativeNotes']);
+    expect(Object.keys(world.metisNativeNotes).sort())
+      .toEqual(['create', 'list', 'openInWeb', 'remove', 'update', 'workspaces']);
+  });
+
+  it('routes every call to its own channel', async () => {
+    const { world, invoke } = loadNotesPreload();
+    await world.metisNativeNotes.list({ workspace: 'all' });
+    await world.metisNativeNotes.update(7, { workspace: 'globo', title: 't', content: 'c', revision: 2 });
+
+    expect(invoke.mock.calls[0]).toEqual(['notes:list', { workspace: 'all' }]);
+    expect(invoke.mock.calls[1]).toEqual(['notes:update', 7, { workspace: 'globo', title: 't', content: 'c', revision: 2 }]);
+  });
+});
+
 describe('preload surface', () => {
   it('exposes the agenda bridge at the top level, where the view reads it', () => {
     const { world } = loadPreload();
