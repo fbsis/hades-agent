@@ -234,7 +234,15 @@ function openNativeNotes(workspace = "all") {
     height,
     ...(Number.isFinite(prefs.bounds?.x) && Number.isFinite(prefs.bounds?.y)
       ? { x: prefs.bounds.x, y: prefs.bounds.y }
-      : { x: Math.max(area.x, area.x + area.width - width - 30), y: Math.min(area.y + 40, area.y + area.height - height - 20) }),
+      : (() => {
+          // Cascade new windows so several workspaces do not stack exactly.
+          const open = [...nativeNotesWindows.values()].filter((item) => !item.isDestroyed()).length;
+          const offset = Math.min(open, 6) * 26;
+          return {
+            x: Math.max(area.x, area.x + area.width - width - 30 - offset),
+            y: Math.min(area.y + 40 + offset, area.y + area.height - height - 20),
+          };
+        })()),
     useContentSize: true,
     minWidth: 560,
     minHeight: 420,

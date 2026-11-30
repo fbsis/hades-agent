@@ -57,7 +57,6 @@ type Draft = { id: number | 'new'; workspace: string; title: string; content: st
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
 const SAVE_DEBOUNCE_MS = 700;
-const WORKSPACE_STORAGE_KEY = 'metis.notes.workspace';
 
 const emptyDraft = (workspace: string): Draft => ({
   id: 'new', workspace, title: '', content: '', revision: 0
@@ -83,9 +82,10 @@ const NotesView = () => {
   );
 
   const [workspaces, setWorkspaces] = useState<NoteWorkspace[]>([]);
-  const [scope, setScope] = useState(() => {
-    try { return window.localStorage.getItem(WORKSPACE_STORAGE_KEY) || scopedWorkspace; } catch { return scopedWorkspace; }
-  });
+  // The window is opened for one workspace (or for all of them). A remembered
+  // selection must never override that, or every window ends up showing the
+  // last workspace somebody picked.
+  const [scope, setScope] = useState(scopedWorkspace);
   const [notes, setNotes] = useState<Note[]>([]);
   const [includeArchived, setIncludeArchived] = useState(false);
   const [query, setQuery] = useState('');
@@ -171,11 +171,6 @@ const NotesView = () => {
     const result = await bridge.togglePin().catch(() => null);
     if (result?.ok) setPinned(result.data.pinned);
   }, [bridge]);
-
-  useEffect(() => {
-    if (scopedWorkspace !== 'all') return;
-    try { window.localStorage.setItem(WORKSPACE_STORAGE_KEY, scope); } catch { /* ignore */ }
-  }, [scope, scopedWorkspace]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -423,7 +418,9 @@ const NotesView = () => {
         <div className="notes-titlebar-drag">
           <span className="notes-titlebar-mark"><StickyNote size={12} /></span>
           <strong>Notas</strong>
-          {currentWorkspace && <span className="notes-titlebar-scope">· {currentWorkspace.name}</span>}
+          <span className="notes-titlebar-scope">
+            · {scope === 'all' ? 'Todos os workspaces' : (workspaces.find(item => item.id === scope)?.name || scope)}
+          </span>
           {pinned && <span className="notes-titlebar-pin">fixada no topo</span>}
         </div>
         <div className="notes-titlebar-controls">
