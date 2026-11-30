@@ -208,6 +208,15 @@ function open(workspace, mode = "notes", toggle = false, instance = "") {
   const area = screen.getDisplayMatching(
     prefs.bounds || screen.getPrimaryDisplay().workArea,
   ).workArea;
+  // Compare against a normalised origin: a baseURL with a trailing slash used to
+  // look like a foreign origin and sent every navigation to the browser.
+  const workspaceOrigin = (() => {
+    try {
+      return new URL(cfg.baseURL).origin;
+    } catch {
+      return "";
+    }
+  })();
   const isolated = session.fromPartition(state.partition(ownerWorkspace));
   isolated.setPermissionRequestHandler((_webContents, _permission, callback) =>
     callback(false),
@@ -218,7 +227,7 @@ function open(workspace, mode = "notes", toggle = false, instance = "") {
     // are injected only for this exact origin and never appear in the URL.
     isolated.webRequest.onBeforeSendHeaders((details, callback) => {
       const headers = { ...details.requestHeaders };
-      if (new URL(details.url).origin === cfg.baseURL)
+      if (new URL(details.url).origin === workspaceOrigin)
         headers.Authorization =
           "Bearer " +
           (config().workspaces.find((w) => w.id === workspace)?.token || "");
@@ -251,14 +260,22 @@ function open(workspace, mode = "notes", toggle = false, instance = "") {
   (mode === "agenda" ? localAgendaWindows : windows).set(k, win);
   if (mode !== "agenda") applyPreferences(k, win);
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//.test(url)) void shell.openExternal(url);
+    // A popup from the workspace itself belongs to the workspace. Handing it to
+    // the default browser moved focus out of the note being written.
+    let sameOrigin = false;
+    try {
+      sameOrigin = new URL(url).origin === workspaceOrigin;
+    } catch {
+      sameOrigin = false;
+    }
+    if (!sameOrigin && /^https?:\/\//.test(url)) void shell.openExternal(url);
     return { action: "deny" };
   });
   win.webContents.on("will-navigate", (event, url) => {
     const devServer = !!process.env?.VITE_DEV_SERVER_URL || process.env?.NODE_ENV === "development";
     const allowedOrigin = mode === "agenda"
       ? (devServer ? new URL("http://localhost:3000").origin : "null")
-      : cfg.baseURL;
+      : workspaceOrigin;
     const targetOrigin = new URL(url).origin;
     if (mode === "agenda" && !devServer && url.startsWith("file://")) return;
     if (targetOrigin !== allowedOrigin) {
@@ -285,11 +302,15 @@ function open(workspace, mode = "notes", toggle = false, instance = "") {
     if (mode !== "agenda") {
       lastKey = k;
       persist({ lastWorkspace: workspace });
+      // Focus changes are cheap to log and are the only way to tell why a note
+      // window stops receiving input.
+      require("./logger").info("WORK_SYNC", `window focused: ${k}`);
     }
   });
   win.on("show", remember);
   win.on("hide", remember);
   win.on("blur", () => {
+    if (mode !== "agenda") require("./logger").info("WORK_SYNC", `window blurred: ${k}`);
     if (mode !== "agenda" && config().windows[k]?.autoHide)
       setTimeout(() => {
         if (!win.isDestroyed() && !win.isFocused() && !panel?.isFocused())

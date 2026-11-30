@@ -221,6 +221,14 @@ class WindowManager {
         }
         
         if (appState.isCommandPinned) {
+          // Another Metis window deliberately took focus (notes, agenda,
+          // settings). Re-raising the pinned panel would pull it back in front
+          // and steal focus from what the user is writing in.
+          const focusedWin = BrowserWindow.getFocusedWindow();
+          if (focusedWin && focusedWin !== win) {
+            log.info('[WINDOW_MANAGER] >>> Command BLUR -> another Metis window focused, not re-asserting');
+            return;
+          }
           log.info('[WINDOW_MANAGER] >>> Command BLUR -> pinned, keeping visible');
           this.enforceCommandAlwaysOnTop('blur-pinned');
           return;
