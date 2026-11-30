@@ -128,6 +128,14 @@ class JsonStore {
 
     this._defaultSettings = defaultSettings;
 
+    /**
+     * Pending disk writes, one entry per file. Writing the whole file is the
+     * expensive part (the meeting store reaches tens of megabytes), so writes
+     * run off the main thread and a burst of saves collapses into at most one
+     * follow-up write carrying the newest snapshot.
+     */
+    this.pendingWrites = new Map();
+
     this.loadAll();
   }
 
@@ -293,14 +301,84 @@ class JsonStore {
   }
 
   /**
-   * Safely saves data to a JSON file.
+   * Saves data to a JSON file without blocking the main process.
+   *
+   * The snapshot is queued, not serialized: a burst of saves on the same file
+   * collapses into a single serialization plus a single write of the newest
+   * state. Both happen after the caller's frame returns, so saving a meeting no
+   * longer freezes the windows while a multi-megabyte file is rewritten.
    * @private
    */
-  safeSave(filePath, data) {
+  safeSave(filePath, data, options = {}) {
+    const pending = this.pendingWrites.get(filePath);
+    if (pending) {
+      pending.data = data;
+      pending.compact = Boolean(options.compact);
+      return pending.done;
+    }
+    const entry = { data, compact: Boolean(options.compact), done: null, resolve: null };
+    entry.done = new Promise(resolve => { entry.resolve = resolve; });
+    this.pendingWrites.set(filePath, entry);
+    setImmediate(() => { void this.flushWrites(filePath, entry); });
+    return entry.done;
+  }
+
+  /**
+   * Serializes and writes snapshots for one file in order, through a temp file
+   * + rename so a crash mid-write can never leave a truncated JSON on disk.
+   * @private
+   */
+  async flushWrites(filePath, entry) {
     try {
-      fs.writeFileSync(filePath, JSON.stringify(data, null, 2));
+      while (entry.data !== null) {
+        const { data, compact } = entry;
+        entry.data = null;
+        let serialized;
+        try {
+          serialized = compact ? JSON.stringify(data) : JSON.stringify(data, null, 2);
+        } catch (e) {
+          console.error(`[STORE] Save error for ${path.basename(filePath)}:`, e.message);
+          continue;
+        }
+        const temporary = `${filePath}.tmp`;
+        await fs.promises.writeFile(temporary, serialized);
+        await fs.promises.rename(temporary, filePath);
+      }
     } catch (e) {
       console.error(`[STORE] Save error for ${path.basename(filePath)}:`, e.message);
+    } finally {
+      this.pendingWrites.delete(filePath);
+      entry.resolve?.();
+    }
+  }
+
+  /**
+   * Resolves once every queued write has reached the disk.
+   */
+  async flushPendingWrites() {
+    while (this.pendingWrites.size > 0) {
+      await Promise.all([...this.pendingWrites.values()].map(entry => entry.done));
+    }
+  }
+
+  /**
+   * Last-chance synchronous flush for the quit path, where the event loop may
+   * not run again.
+   */
+  flushPendingWritesSync() {
+    for (const [filePath, entry] of this.pendingWrites) {
+      if (entry.data === null) continue;
+      try {
+        const serialized = entry.compact
+          ? JSON.stringify(entry.data)
+          : JSON.stringify(entry.data, null, 2);
+        entry.data = null;
+        const temporary = `${filePath}.tmp`;
+        fs.writeFileSync(temporary, serialized);
+        fs.renameSync(temporary, filePath);
+      } catch (e) {
+        console.error(`[STORE] Save error for ${path.basename(filePath)}:`, e.message);
+      }
     }
   }
 
@@ -333,13 +411,15 @@ class JsonStore {
   getSessions() { return this.cache.sessions; }
   saveSessions(sessions) {
     this.cache.sessions = sessions;
-    this.safeSave(this.paths.sessions, sessions);
+    // Conversation history grows to hundreds of megabytes; indentation there
+    // costs more than a second of serialization per save.
+    this.safeSave(this.paths.sessions, sessions, { compact: true });
   }
 
   getInterviewSessions() { return this.cache.interviewSessions; }
   saveInterviewSessions(sessions) {
     this.cache.interviewSessions = sessions;
-    this.safeSave(this.paths.interviewSessions, sessions);
+    this.safeSave(this.paths.interviewSessions, sessions, { compact: true });
   }
 
   getInterviewDocuments() { return this.cache.interviewDocuments; }

@@ -184,6 +184,9 @@ app.on('window-all-closed', () => {
 });
 
 app.on('will-quit', () => {
+  // The store writes off the main thread; this is the last chance to land the
+  // newest snapshot before the process disappears.
+  jsonStore.flushPendingWritesSync();
   void require('./electron/services/textServices').stop();
   globalShortcut.unregisterAll();
 });
