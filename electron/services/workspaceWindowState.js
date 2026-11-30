@@ -25,7 +25,7 @@ function endpoint(value) {
 function key(workspace, mode) {
   if (
     !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(workspace) ||
-    !["notes", "full"].includes(mode)
+    !["notes", "full", "agenda"].includes(mode)
   )
     throw new Error("Workspace/modo inválido");
   return `${workspace}:${mode}`;
@@ -40,7 +40,11 @@ function windowURL(base, workspace, mode, previous) {
   url.search = "";
   url.searchParams.set("desktop_workspace", workspace);
   if (mode === "notes") url.searchParams.set("compact", "1");
-  if (!previous) url.hash = mode === "notes" ? "notes" : "home";
+  if (mode === "agenda") {
+    url.searchParams.set("agenda", "1");
+    url.searchParams.set("workspace", workspace);
+  }
+  if (!previous) url.hash = mode === "notes" ? "notes" : mode === "agenda" ? "agenda" : "home";
   return url.toString();
 }
 function bounds(saved, area, mode) {

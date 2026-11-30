@@ -1,4 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { CalendarDays, ListChecks } from 'lucide-react';
+import AgendaView from './AgendaView';
+import '../styles/agenda.css';
 import {
   Check,
   Headphones,
@@ -32,7 +35,7 @@ interface InterviewCopilotProps {
 
 const InterviewCopilot: React.FC<InterviewCopilotProps> = ({ embedded = false, onClosePanel }) => {
   const copilot = useInterviewCopilot({ embedded, onClosePanel });
-  const [view, setView] = useState<'list' | 'form' | 'live' | 'details' | 'documents'>('list');
+  const [view, setView] = useState<'agenda' | 'list' | 'form' | 'live' | 'details' | 'documents'>('agenda');
   const [isContextOpen, setIsContextOpen] = useState(false);
   const [startSessionId, setStartSessionId] = useState<string | null>(null);
   const [documents, setDocuments] = useState<InterviewContextDocument[]>([]);
@@ -50,7 +53,7 @@ const InterviewCopilot: React.FC<InterviewCopilotProps> = ({ embedded = false, o
       if (copilot.session?.status === 'active') throw new Error('Encerre a reunião atual antes de iniciar outra.');
       setQuickError('');
       pendingQuickRequest.current = request;
-      copilot.setConfig({ ...request.config, title: '', description: '' });
+      copilot.setConfig({ ...request.config });
       setView('form');
     } catch (error) { setQuickError((error as Error).message); }
   };
@@ -157,6 +160,10 @@ const InterviewCopilot: React.FC<InterviewCopilotProps> = ({ embedded = false, o
 
   return (
     <div className={`app-container interview-copilot ${embedded ? 'embedded-susurro' : ''}`}>
+      {(view === 'agenda' || view === 'list') && <nav className="meeting-view-tabs" aria-label="Reuniões e entrevistas">
+        <button type="button" className={view === 'agenda' ? 'active' : ''} onClick={() => setView('agenda')}><CalendarDays size={15} /> Agenda</button>
+        <button type="button" className={view === 'list' ? 'active' : ''} onClick={() => setView('list')}><ListChecks size={15} /> Reuniões avulsas</button>
+      </nav>}
       <header className="interview-header">
         <div className="interview-header-title">
           <Radio size={16} />
@@ -203,6 +210,7 @@ const InterviewCopilot: React.FC<InterviewCopilotProps> = ({ embedded = false, o
         )}
 
         <div className="interview-header-actions">
+          {view === 'agenda' && <button type="button" className="interview-secondary-button" onClick={() => electronService.showWorkAgenda()} title="Atualizar todos os compromissos">Sincronizar agenda</button>}
           {view === 'live' && copilot.session?.status === 'active' && (
             <>
               <button
@@ -255,6 +263,7 @@ const InterviewCopilot: React.FC<InterviewCopilotProps> = ({ embedded = false, o
       </header>
 
       {quickError && <p className="interview-error" role="alert">{quickError}</p>}
+      {view === 'agenda' && <AgendaView />}
       {view === 'list' && (
         <InterviewList
           sessions={copilot.recentSessions}

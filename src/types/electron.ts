@@ -39,6 +39,7 @@ export interface ElectronAPI {
   showSettings: () => void;
   showWorkSettings: () => void;
   showWorkNotes: () => void;
+  showWorkAgenda: () => void;
   getPendingQuickMeeting: () => Promise<QuickMeetingRequest | null>;
   acknowledgeQuickMeeting: (id: string) => Promise<void>;
   onQuickMeetingRequest: (callback: (request: QuickMeetingRequest) => void) => () => void;
@@ -532,5 +533,10 @@ export interface HermesDashboard {
 declare global {
   interface Window {
     electron?: ElectronAPI;
+    metisAgenda?: {
+      getWorkspaces: () => Promise<import('./agenda').AgendaWorkspace[]>;
+      getSchedule: (range: { start: string; end: string; workspace: string }) => Promise<import('./agenda').AgendaEvent[]>;
+      quickMeeting: (context: { title: string; description: string; workspace: string; agendaEvent: { id: string; start: string; end: string } }) => Promise<unknown>;
+    };
   }
 }

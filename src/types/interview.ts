@@ -17,10 +17,17 @@ export interface InterviewContextDocument {
   updatedAt: string;
 }
 
-export interface QuickMeetingRequest { id: string; config: InterviewConfig; }
+export interface QuickMeetingRequest {
+  id: string;
+  config: InterviewConfig;
+  agendaEvent?: { id: string; start: string; end: string };
+}
 
 export interface InterviewConfig {
   quickMeeting?: boolean;
+  agendaEventId?: string;
+  agendaEventStart?: string;
+  agendaEventEnd?: string;
   learnAfterFinish?: boolean;
   workspaceId?: string;
   syncTranscript?: boolean;

@@ -17,9 +17,10 @@ const state = require("./workspaceWindowState");
 const store = require("../store/jsonStore");
 const { createProvisioner } = require("./workspaceProvisioning");
 const { protectWindow, bindContentProtection } = require("../windows/contentProtection");
-const { createQuickMeeting, workspaceForEvent } = require("./quickMeeting");
+const { createQuickMeeting, workspaceForEvent, agendaWorkspaceForEvent } = require("./quickMeeting");
 const { randomUUID } = require("node:crypto");
 const windows = new Map();
+const localAgendaWindows = new Map();
 let tray;
 let panel;
 let initialized = false;
@@ -35,6 +36,7 @@ function config() {
     ...raw,
   };
 }
+const AGENDA_WINDOW_KEY = "local-agenda";
 function persist(change) {
   store.saveSettings({
     ...store.getSettings(),
@@ -55,6 +57,25 @@ async function request(apiPath, options = {}, workspace) {
   const connection = cfg.workspaces.find((w) => w.id === workspace);
   if (workspace !== undefined && workspace !== null && !connection?.token)
     throw new Error('O acesso desta empresa ainda não está preparado. Atualize a integração.');
+  if (workspace === undefined && /\/api\/v1\/calendar\/events(?:\?|$)/.test(apiPath)) {
+    const tokens = (cfg.workspaces || []).filter(item => !item.archived && item.token);
+    if (!tokens.length) throw new Error("Nenhum workspace Metis está sincronizado neste computador.");
+    const responses = await Promise.all(tokens.map(async item => {
+      const url = new URL(base + apiPath);
+      url.searchParams.set("workspace", item.id);
+      const response = await fetch(url.toString(), {
+        ...options,
+        headers: { ...(options.headers || {}), Authorization: "Bearer " + item.token },
+        signal: AbortSignal.timeout(15000),
+      });
+      const text = await response.text();
+      if (text.length > 2_000_000) throw new Error("Resposta acima do limite");
+      const body = JSON.parse(text);
+      if (!response.ok) throw new Error(typeof body.detail === "string" ? body.detail : "Falha ao consultar agenda");
+      return Array.isArray(body.data) ? body.data : [];
+    }));
+    return responses.flat();
+  }
   const response = await fetch(base + apiPath, {
     ...options,
     headers: {
@@ -159,14 +180,21 @@ function contextMenu(k, win, params = {}) {
 function open(workspace, mode = "notes", toggle = false, instance = "") {
   const cfg = config(),
     connection = cfg.workspaces.find((w) => w.id === workspace);
-  if (!connection?.token)
+  if (mode === "agenda" && connection?.archived)
+    throw new Error("Agenda indisponível para este workspace arquivado.");
+  if (mode !== "agenda" && !connection?.token)
     throw new Error(
       "O acesso desta empresa ainda não está pronto. Atualize a integração na central.",
     );
-  const k = state.key(workspace, mode) + (instance ? ":" + instance : "");
-  lastKey = k;
-  persist({ lastWorkspace: workspace });
-  const existing = windows.get(k);
+  const k = mode === "agenda"
+    ? AGENDA_WINDOW_KEY
+    : state.key(workspace, mode) + (instance ? ":" + instance : "");
+  const ownerWorkspace = workspace || AGENDA_WINDOW_KEY;
+  if (mode !== "agenda") {
+    lastKey = k;
+    persist({ lastWorkspace: workspace });
+  }
+  const existing = (mode === "agenda" ? localAgendaWindows : windows).get(k);
   if (existing && !existing.isDestroyed()) {
     protectWindow(existing);
     if (toggle && existing.isVisible()) existing.hide();
@@ -176,38 +204,43 @@ function open(workspace, mode = "notes", toggle = false, instance = "") {
     }
     return;
   }
-  const prefs = cfg.windows[k] || {};
+  const prefs = mode === "agenda" ? {} : cfg.windows[k] || {};
   const area = screen.getDisplayMatching(
     prefs.bounds || screen.getPrimaryDisplay().workArea,
   ).workArea;
-  const isolated = session.fromPartition(state.partition(workspace));
+  const isolated = session.fromPartition(state.partition(ownerWorkspace));
   isolated.setPermissionRequestHandler((_webContents, _permission, callback) =>
     callback(false),
   );
-  // Remote content has no Node/core IPC. Its dedicated preload exposes only two
-  // owner-scoped actions; recording requires native confirmation. Capabilities
-  // are injected only for this exact origin and never appear in the URL.
-  isolated.webRequest.onBeforeSendHeaders((details, callback) => {
-    const headers = { ...details.requestHeaders };
-    if (new URL(details.url).origin === cfg.baseURL)
-      headers.Authorization =
-        "Bearer " +
-        (config().workspaces.find((w) => w.id === workspace)?.token || "");
-    else {
-      delete headers.Authorization;
-      delete headers.authorization;
-    }
-    callback({ requestHeaders: headers });
-  });
+  if (mode !== "agenda") {
+    // Remote content has no Node/core IPC. Its dedicated preload exposes only two
+    // owner-scoped actions; recording requires native confirmation. Capabilities
+    // are injected only for this exact origin and never appear in the URL.
+    isolated.webRequest.onBeforeSendHeaders((details, callback) => {
+      const headers = { ...details.requestHeaders };
+      if (new URL(details.url).origin === cfg.baseURL)
+        headers.Authorization =
+          "Bearer " +
+          (config().workspaces.find((w) => w.id === workspace)?.token || "");
+      else {
+        delete headers.Authorization;
+        delete headers.authorization;
+      }
+      callback({ requestHeaders: headers });
+    });
+  }
+  const agendaBounds = mode === "agenda"
+    ? state.bounds({ width: 1100, height: 760 }, area, "full")
+    : state.bounds(prefs.bounds, area, mode);
   const win = new BrowserWindow({
-    ...state.bounds(prefs.bounds, area, mode),
-    title: `Metis — ${connection.name} — ${mode === "notes" ? "Notas" : "Completo"}`,
+    ...agendaBounds,
+    title: `Metis — ${connection?.name || "Agenda"} — ${mode === "notes" ? "Notas" : mode === "agenda" ? "Agenda" : "Completo"}`,
     show: false,
     autoHideMenuBar: true,
     skipTaskbar: process.platform === "darwin",
     webPreferences: {
-      preload: path.join(__dirname, "../work/notes-preload.js"),
-      partition: state.partition(workspace),
+      preload: path.join(__dirname, mode === "agenda" ? "../work/agenda-preload.js" : "../work/notes-preload.js"),
+      partition: state.partition(ownerWorkspace),
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
@@ -215,45 +248,56 @@ function open(workspace, mode = "notes", toggle = false, instance = "") {
     },
   });
   bindContentProtection(win);
-  windows.set(k, win);
-  applyPreferences(k, win);
+  (mode === "agenda" ? localAgendaWindows : windows).set(k, win);
+  if (mode !== "agenda") applyPreferences(k, win);
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) void shell.openExternal(url);
     return { action: "deny" };
   });
   win.webContents.on("will-navigate", (event, url) => {
-    if (new URL(url).origin !== cfg.baseURL) {
+    const devServer = !!process.env?.VITE_DEV_SERVER_URL || process.env?.NODE_ENV === "development";
+    const allowedOrigin = mode === "agenda"
+      ? (devServer ? new URL("http://localhost:3000").origin : "null")
+      : cfg.baseURL;
+    const targetOrigin = new URL(url).origin;
+    if (mode === "agenda" && !devServer && url.startsWith("file://")) return;
+    if (targetOrigin !== allowedOrigin) {
       event.preventDefault();
       if (/^https?:\/\//.test(url)) void shell.openExternal(url);
     }
   });
-  win.webContents.on("context-menu", (_event, params) =>
-    contextMenu(k, win, params).popup({ window: win }),
-  );
+  if (mode !== "agenda") {
+    win.webContents.on("context-menu", (_event, params) =>
+      contextMenu(k, win, params).popup({ window: win }),
+    );
+  }
   let timer;
   const remember = () => {
+    if (mode === "agenda") return;
     clearTimeout(timer);
     timer = setTimeout(() => rememberWindow(k, win), 300);
     timer.unref?.();
   };
   win.on("move", remember);
   win.on("resize", remember);
-  win.webContents.on("did-navigate-in-page", remember);
+  if (mode !== "agenda") win.webContents.on("did-navigate-in-page", remember);
   win.on("focus", () => {
-    lastKey = k;
-    persist({ lastWorkspace: workspace });
+    if (mode !== "agenda") {
+      lastKey = k;
+      persist({ lastWorkspace: workspace });
+    }
   });
   win.on("show", remember);
   win.on("hide", remember);
   win.on("blur", () => {
-    if (config().windows[k]?.autoHide)
+    if (mode !== "agenda" && config().windows[k]?.autoHide)
       setTimeout(() => {
         if (!win.isDestroyed() && !win.isFocused() && !panel?.isFocused())
           win.hide();
       }, 200);
   });
   win.on("close", (event) => {
-    rememberWindow(k, win);
+    if (mode !== "agenda") rememberWindow(k, win);
     if (!app.isQuitting) {
       event.preventDefault();
       win.hide();
@@ -261,17 +305,24 @@ function open(workspace, mode = "notes", toggle = false, instance = "") {
   });
   win.on("closed", () => {
     clearTimeout(timer);
-    windows.delete(k);
+    (mode === "agenda" ? localAgendaWindows : windows).delete(k);
   });
   win.once("ready-to-show", () => {
     win.show();
     win.focus();
   });
-  void win.loadURL(state.windowURL(cfg.baseURL, workspace, mode, prefs.url));
+  const isDevServer = !!process.env?.VITE_DEV_SERVER_URL || process.env?.NODE_ENV === "development";
+  const agendaURL = isDevServer
+    ? "http://localhost:3000/agenda.html"
+    : require("node:url").pathToFileURL(path.resolve(__dirname, "../../dist/agenda.html")).toString();
+  void win.loadURL(mode === "agenda"
+    ? agendaURL
+    : state.windowURL(cfg.baseURL, workspace, mode, prefs.url));
   rebuildTray();
 }
 function hideAll() {
   for (const win of windows.values()) if (!win.isDestroyed()) win.hide();
+  for (const win of localAgendaWindows.values()) if (!win.isDestroyed()) win.hide();
 }
 function preferences(k, change) {
   const [workspace, mode] = k.split(":");
@@ -340,6 +391,9 @@ function rebuildTray() {
     ]),
   );
 }
+function openAgendaWindow() {
+  return open(undefined, "agenda");
+}
 function openPanel() {
   if (panel && !panel.isDestroyed()) {
     protectWindow(panel);
@@ -397,6 +451,43 @@ function init() {
   initialized = true;
   ipcMain.handle("metis-quick:pending", event => { trustedCore(event); return quickMeeting.peek(); });
   ipcMain.handle("metis-quick:ack", (event, identifier) => { trustedCore(event); quickMeeting.acknowledge(identifier); });
+  ipcMain.handle("metis-notes:agenda-workspaces", async event => {
+    const owner = agendaWorkspaceForEvent(event, [...windows, ...localAgendaWindows], config().baseURL);
+    if (owner !== AGENDA_WINDOW_KEY) {
+      const workspace = config().workspaces.find(item => item.id === owner && !item.archived);
+      return workspace ? [{ id: workspace.id, name: workspace.name, color: workspace.color }] : [];
+    }
+    return config().workspaces
+      .filter(workspace => !workspace.archived)
+      .map(({ id, name, color }) => ({ id, name, color }));
+  });
+  ipcMain.handle("metis-notes:agenda-schedule", async (event, range = {}) => {
+    const workspace = agendaWorkspaceForEvent(event, [...windows, ...localAgendaWindows], config().baseURL);
+    const start = new Date(range.start);
+    const end = new Date(range.end);
+    if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start || end - start > 31 * 86400000) {
+      throw new Error("Intervalo da agenda inválido.");
+    }
+    const requestedWorkspace = typeof range.workspace === "string" ? range.workspace : workspace;
+    const calendarWorkspace = workspace === AGENDA_WINDOW_KEY
+      ? (requestedWorkspace || "all")
+      : workspace;
+    const path = `/api/v1/calendar/events?start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}&workspace=${encodeURIComponent(calendarWorkspace)}`;
+    return workspace === AGENDA_WINDOW_KEY && calendarWorkspace === "all"
+      ? request(path)
+      : request(path, {}, workspace === AGENDA_WINDOW_KEY ? undefined : workspace);
+  });
+  ipcMain.handle("metis-notes:quick-meeting", async (event, args = {}) => {
+    const owner = agendaWorkspaceForEvent(event, [...windows, ...localAgendaWindows], config().baseURL);
+    const workspace = owner === AGENDA_WINDOW_KEY ? String(args.workspace || "") : owner;
+    return quickMeeting.request(workspace, args, {
+      agendaEvent: {
+        id: String(args.agendaEvent?.id || ""),
+        start: String(args.agendaEvent?.start || ""),
+        end: String(args.agendaEvent?.end || ""),
+      },
+    });
+  });
   ipcMain.handle("metis-notes:action", async (event, action, args = {}) => {
     const workspace = workspaceForEvent(event, windows, config().baseURL);
     const ownerEntry = [...windows.entries()].find(([, win]) => win.webContents === event.sender);
@@ -471,6 +562,10 @@ function init() {
       open(String(args.workspace), String(args.mode));
       return publicConfig();
     }
+    if (command === "agenda") {
+      openAgendaWindow();
+      return { opened: "agenda" };
+    }
     if (command === "preferences")
       return preferences(String(args.key), args.change || {});
     if (command === "hide") {
@@ -530,6 +625,7 @@ function init() {
   initial.unref?.();
   app.on("before-quit", () => {
     for (const [k, w] of windows) rememberWindow(k, w);
+    for (const win of localAgendaWindows.values()) if (!win.isDestroyed()) win.destroy();
   });
 }
 module.exports = {
@@ -537,6 +633,7 @@ module.exports = {
   open,
   openPanel,
   openNotesMenu,
+  openAgendaWindow,
   hideAll,
   preferences,
   config,

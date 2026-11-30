@@ -64,6 +64,7 @@ contextBridge.exposeInMainWorld('electron', {
   showSettings: () => ipcRenderer.send('show-settings'),
   showWorkSettings: () => ipcRenderer.send('show-work-settings'),
   showWorkNotes: () => ipcRenderer.send('show-work-notes'),
+  showWorkAgenda: () => ipcRenderer.send('show-work-agenda'),
   getPendingQuickMeeting: () => ipcRenderer.invoke('metis-quick:pending'),
   acknowledgeQuickMeeting: id => ipcRenderer.invoke('metis-quick:ack', id),
   onQuickMeetingRequest: callback => {

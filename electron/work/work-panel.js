@@ -101,6 +101,11 @@ async function render() {
         () => cmd("open", { workspace: w.id, mode: "full" }),
         !ready,
       ),
+      button(
+        "Agenda de reuniões",
+        () => cmd("agenda", { workspace: w.id }),
+        !ready,
+      ),
     );
     if (check.state === "error")
       row.append(
@@ -120,13 +125,13 @@ async function render() {
     const summary = document.createElement("summary");
     summary.textContent = "Preferências das janelas";
     prefs.append(summary);
-    for (const mode of ["notes", "full"]) {
+    for (const mode of ["notes", "full", "agenda"]) {
       const key = w.id + ":" + mode,
         p = c.windows[key] || {};
       const group = document.createElement("div");
       group.className = "pref";
       const h = document.createElement("strong");
-      h.textContent = mode === "notes" ? "Notas" : "Aplicação completa";
+      h.textContent = mode === "notes" ? "Notas" : mode === "agenda" ? "Agenda" : "Aplicação completa";
       group.append(h);
       for (const [name, label] of [
         ["pinned", "Sempre por cima"],

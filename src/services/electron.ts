@@ -75,6 +75,7 @@ class ElectronService {
   showSettings() { this.electron?.showSettings(); }
   showWorkSettings() { this.electron?.showWorkSettings(); }
   showWorkNotes() { this.electron?.showWorkNotes?.(); }
+  showWorkAgenda() { this.electron?.showWorkAgenda?.(); }
   async getPendingQuickMeeting() { return await this.electron?.getPendingQuickMeeting?.() || null; }
   async acknowledgeQuickMeeting(id: string) { await this.electron?.acknowledgeQuickMeeting?.(id); }
   onQuickMeetingRequest(callback: (request: QuickMeetingRequest) => void) { return this.electron?.onQuickMeetingRequest?.(callback) || (() => {}); }
