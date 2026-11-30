@@ -6,7 +6,21 @@ function createQuickMeeting({ getSettings, getSessions, show, notify, now = () =
     request(workspace, context = {}, source = {}) {
       const company = getSettings().workSync?.workspaces?.find(w => w.id === workspace && !w.archived);
       if (!company) throw new Error('Empresa não disponível neste computador.');
-      if (pending || getSessions().some(s => s.status === 'active' && !s.isTestMode)) throw new Error('Já existe uma reunião em andamento ou abrindo. Encerre-a antes de iniciar outra.');
+      // Only one meeting at a time, but asking again for the company that is
+      // already running must bring that meeting back instead of failing.
+      const active = getSessions().find(s => s.status === 'active' && !s.isTestMode);
+      if (active) {
+        if (active.config?.workspaceId !== workspace) throw new Error('Já existe uma reunião em andamento ou abrindo. Encerre-a antes de iniciar outra.');
+        show();
+        notify({ id: active.id, sessionId: active.id, resume: true, config: active.config });
+        return { queued: false, resumed: true, sessionId: active.id };
+      }
+      if (pending) {
+        if (pending.config?.workspaceId !== workspace) throw new Error('Já existe uma reunião em andamento ou abrindo. Encerre-a antes de iniciar outra.');
+        show();
+        notify(pending);
+        return { queued: true, reused: true };
+      }
       const agendaEvent = source.agendaEvent && typeof source.agendaEvent === 'object'
         ? {
             id: String(source.agendaEvent.id || '').slice(0, 300),

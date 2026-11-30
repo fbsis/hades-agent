@@ -23,6 +23,7 @@ import {
   selectScreenAnswerVariant
 } from '../utils/interview';
 import { arrayBufferToBase64, floatTo16BitPCM } from '../utils/audio';
+import { SCREEN_CAPTURE_PERMISSION_MESSAGE } from '../utils/media';
 import { electronService } from '../services/electron';
 import { useAudioRecorder } from './useAudioRecorder';
 import { useWindowControl } from './useWindowControl';
@@ -58,6 +59,7 @@ export const useInterviewCopilot = (options: { embedded?: boolean; onClosePanel?
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [isPreparingQuickAnswer, setIsPreparingQuickAnswer] = useState(false);
   const [isFinishing, setIsFinishing] = useState(false);
+  const [screenPermissionBlocked, setScreenPermissionBlocked] = useState(false);
   const [conversationCopilotActive, setConversationCopilotActive] = useState(false);
   const [conversationSuggestions, setConversationSuggestions] = useState<ConversationSuggestion[]>([]);
   const [selectedConversationSuggestionId, setSelectedConversationSuggestionId] = useState<string | null>(null);
@@ -289,7 +291,8 @@ export const useInterviewCopilot = (options: { embedded?: boolean; onClosePanel?
   const startRecorder = useCallback(async (
     activeSession: InterviewSession,
     source: AudioSource,
-    captureFrom: 'system' | 'microphone' = source === 'interviewer' ? 'system' : 'microphone'
+    captureFrom: 'system' | 'microphone' = source === 'interviewer' ? 'system' : 'microphone',
+    screenBlocked = false
   ) => {
     audioCaptureErrorRef.current = '';
     const startRecording = captureFrom === 'system' ? startSystemRecording : startMicrophoneRecording;
@@ -298,6 +301,7 @@ export const useInterviewCopilot = (options: { embedded?: boolean; onClosePanel?
     }
     return startRecording({
       isSystemAudio: captureFrom === 'system',
+      screenBlocked,
       onChunk: (base64, sequence) => electronService.sendInterviewAudioChunk({
         sessionId: activeSession.id,
         source,
@@ -365,9 +369,21 @@ export const useInterviewCopilot = (options: { embedded?: boolean; onClosePanel?
         }
       }
 
+      // Screen & system audio recording is a separate macOS authorization and
+      // is the usual reason system capture fails. Check it up front so the user
+      // gets the exact cause instead of a generic capture error.
+      const screenAccess = await electronService.getScreenAccess();
+      let screenBlocked = !screenAccess.granted;
+      if (screenBlocked) {
+        const requested = await electronService.requestScreenAccess();
+        screenBlocked = !requested.granted;
+      }
+      setScreenPermissionBlocked(screenBlocked);
+
       let systemCaptured = false;
       let microphoneCaptured = false;
       try {
+        if (screenBlocked) throw new Error(SCREEN_CAPTURE_PERMISSION_MESSAGE);
         const systemStarted = await electronService.startInterviewSource({
           sessionId: activeSession.id,
           source: 'interviewer',
@@ -376,7 +392,7 @@ export const useInterviewCopilot = (options: { embedded?: boolean; onClosePanel?
           customVocabulary: buildTranscriptionVocabulary(activeSession.config)
         });
         if (!systemStarted) throw new Error('A transcricao em tempo real nao iniciou para o audio do sistema.');
-        const recorderStarted = await startRecorder(activeSession, 'interviewer');
+        const recorderStarted = await startRecorder(activeSession, 'interviewer', 'system', screenBlocked);
         if (!recorderStarted) throw new Error('Nao foi possivel capturar o audio do sistema.');
         systemCaptured = true;
       } catch (captureError) {
@@ -1185,6 +1201,16 @@ export const useInterviewCopilot = (options: { embedded?: boolean; onClosePanel?
     return normalized;
   }, [setProgrammaticQuestionDraft]);
 
+  /** Reopens a meeting that is already running, from a quick-meeting request. */
+  const resumeSession = useCallback(async (sessionId: string) => {
+    const loaded = await electronService.loadInterviewSession(sessionId);
+    if (!loaded) {
+      setError('Nao foi possivel retomar esta reuniao.');
+      return null;
+    }
+    return loadSession(loaded);
+  }, [loadSession]);
+
   const archiveSession = useCallback(async (sessionId: string) => {
     await electronService.archiveInterviewSession(sessionId);
     if (sessionRef.current?.id === sessionId) await newSession();
@@ -1321,6 +1347,8 @@ export const useInterviewCopilot = (options: { embedded?: boolean; onClosePanel?
     quickAnswer,
     isPreparingQuickAnswer,
     isFinishing,
+    screenPermissionBlocked,
+    openScreenCaptureSettings: electronService.openScreenCaptureSettings.bind(electronService),
     conversationCopilotActive,
     conversationSuggestions,
     selectedConversationSuggestionId,
@@ -1342,6 +1370,7 @@ export const useInterviewCopilot = (options: { embedded?: boolean; onClosePanel?
     captureScreen,
     summarizeSession,
     loadSession,
+    resumeSession,
     archiveSession,
     deleteSession
   };

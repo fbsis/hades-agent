@@ -6,6 +6,7 @@ import {
   HermesStreamEvent,
   IPCResponse,
   MicrophoneAccessResult,
+  ScreenAccessResult,
   McpServerTestResult,
   McpStatus,
   SettingsData,
@@ -92,6 +93,33 @@ class ElectronService {
       this.electron.requestMicrophoneAccess(),
       { granted: false, status: 'unknown' },
       'requestMicrophoneAccess'
+    );
+  }
+  async getScreenAccess(): Promise<ScreenAccessResult> {
+    if (!this.electron?.getScreenAccess) {
+      return { granted: true, status: 'granted' };
+    }
+    return await this.handleResponse(
+      this.electron.getScreenAccess(),
+      { granted: false, status: 'unknown' },
+      'getScreenAccess'
+    );
+  }
+  async requestScreenAccess(): Promise<ScreenAccessResult> {
+    if (!this.electron?.requestScreenAccess) {
+      return { granted: true, status: 'granted' };
+    }
+    return await this.handleResponse(
+      this.electron.requestScreenAccess(),
+      { granted: false, status: 'unknown' },
+      'requestScreenAccess'
+    );
+  }
+  async openScreenCaptureSettings() {
+    return await this.handleResponse(
+      this.electron?.openScreenCaptureSettings?.(),
+      false,
+      'openScreenCaptureSettings'
     );
   }
 

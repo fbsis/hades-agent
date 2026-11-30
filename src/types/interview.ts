@@ -21,6 +21,9 @@ export interface QuickMeetingRequest {
   id: string;
   config: InterviewConfig;
   agendaEvent?: { id: string; start: string; end: string };
+  /** Set when the request refers to a meeting that is already running. */
+  resume?: boolean;
+  sessionId?: string;
 }
 
 export interface InterviewConfig {

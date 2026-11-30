@@ -4,9 +4,22 @@ export const getMicrophoneConstraints = (inputDeviceId?: string): boolean | Medi
     : true
 );
 
-export const getAudioCaptureErrorMessage = (error: unknown, isSystemAudio: boolean) => {
+export const SCREEN_CAPTURE_PERMISSION_MESSAGE =
+  'O macOS ainda não autorizou esta versão do Metis a gravar a tela e o áudio do sistema. '
+  + 'Abra Ajustes do Sistema → Privacidade e Segurança → Gravação de Tela e Áudio do Sistema, '
+  + 'ative o Metis e reabra o aplicativo.';
+
+export const getAudioCaptureErrorMessage = (
+  error: unknown,
+  isSystemAudio: boolean,
+  options: { screenBlocked?: boolean } = {}
+) => {
   if (isSystemAudio) {
-    return 'Não foi possível capturar o áudio do sistema. Verifique a permissão de Gravação de Tela e Áudio do Sistema para o Metis.';
+    // A denied screen recording permission is the usual cause and deserves its
+    // own wording: the fix lives in a different settings pane than the rest.
+    return options.screenBlocked
+      ? SCREEN_CAPTURE_PERMISSION_MESSAGE
+      : 'Não foi possível capturar o áudio do sistema. Verifique a permissão de Gravação de Tela e Áudio do Sistema para o Metis.';
   }
 
   const name = error && typeof error === 'object' && 'name' in error

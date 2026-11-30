@@ -48,6 +48,14 @@ const InterviewCopilot: React.FC<InterviewCopilotProps> = ({ embedded = false, o
   const pendingQuickRequest = useRef<QuickMeetingRequest | null>(null);
   const quickHandler = useRef<(request: QuickMeetingRequest) => Promise<void>>(async () => {});
   quickHandler.current = async request => {
+    // A meeting that is already running for this company is reopened instead of
+    // being reported as a conflict.
+    if (request.resume && request.sessionId) {
+      setQuickError('');
+      const resumed = await copilot.resumeSession(request.sessionId);
+      if (resumed) setView('live');
+      return;
+    }
     if (quickIds.current.has(request.id)) return;
     quickIds.current.add(request.id);
     try {
@@ -83,6 +91,12 @@ const InterviewCopilot: React.FC<InterviewCopilotProps> = ({ embedded = false, o
     });
     return () => { cancelled = true; unsubscribe(); };
   }, [embedded, view]);
+
+  // Ask for the macOS screen & system-audio authorization when the copilot is
+  // opened, so a meeting never starts into a permission that was never granted.
+  useEffect(() => {
+    void electronService.requestScreenAccess();
+  }, []);
 
   useEffect(() => {
     if (copilot.session?.status === 'active') setView('live');
@@ -212,7 +226,7 @@ const InterviewCopilot: React.FC<InterviewCopilotProps> = ({ embedded = false, o
         )}
 
         <div className="interview-header-actions">
-          {view === 'agenda' && <button type="button" className="interview-secondary-button" onClick={() => electronService.showWorkAgenda()} title="Atualizar todos os compromissos">Sincronizar agenda</button>}
+          {view === 'agenda' && <button type="button" className="interview-secondary-button" onClick={() => electronService.showWorkAgenda()} title="Abrir a agenda em uma janela separada">Abrir em janela</button>}
           {view === 'live' && copilot.session?.status === 'active' && (
             <>
               <button
@@ -354,7 +368,20 @@ const InterviewCopilot: React.FC<InterviewCopilotProps> = ({ embedded = false, o
             </div>
           )}
 
-          {copilot.error && <div className="interview-error-banner">{copilot.error}</div>}
+          {copilot.error && (
+            <div className="interview-error-banner">
+              <span>{copilot.error}</span>
+              {copilot.screenPermissionBlocked && (
+                <button
+                  type="button"
+                  className="interview-error-action"
+                  onClick={() => { void copilot.openScreenCaptureSettings(); }}
+                >
+                  Abrir Ajustes
+                </button>
+              )}
+            </div>
+          )}
           {copilot.session.summary && (
             <div className="interview-summary">
               <strong>Resumo da reunião</strong>

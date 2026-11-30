@@ -22,6 +22,8 @@ interface AudioRecorderOptions {
   onVolumeChange?: (volume: number) => void;
   onError?: (message: string) => void;
   isSystemAudio?: boolean;
+  /** Set when macOS already reported a denied screen recording permission. */
+  screenBlocked?: boolean;
 }
 
 /**
@@ -66,7 +68,8 @@ export const useAudioRecorder = () => {
       onAudioStreamEnd,
       onVolumeChange,
       onError,
-      isSystemAudio = false
+      isSystemAudio = false,
+      screenBlocked = false
     } = options;
 
     isRecordingActiveRef.current = true;
@@ -321,7 +324,7 @@ export const useAudioRecorder = () => {
       return true;
     } catch (err) {
       console.error('[AUDIO_RECORDER] Start error:', err);
-      onError?.(getAudioCaptureErrorMessage(err, isSystemAudio));
+      onError?.(getAudioCaptureErrorMessage(err, isSystemAudio, { screenBlocked }));
       stopRecording();
       return false;
     }

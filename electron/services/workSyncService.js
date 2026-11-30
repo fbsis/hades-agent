@@ -427,6 +427,22 @@ function openNotesMenu(parent) {
   if (companies.length === 1) { open(companies[0].id, "notes", false, randomUUID()); return; }
   Menu.buildFromTemplate(companies.length ? companies.map(w => ({ label: w.name, click: () => open(w.id, "notes", false, randomUUID()) })) : [{ label: "Configurar integração web", click: openPanel }]).popup({ window: parent });
 }
+/**
+ * The agenda is also rendered inside the copilot, which lives in an application
+ * window rather than in the dedicated agenda window. Those windows are ours and
+ * load only the local renderer, so they get the same all-workspaces view.
+ */
+function isAppWindow(event) {
+  if (event.senderFrame !== event.sender.mainFrame) return false;
+  const appWindows = require("../windows/windowManager").windows || {};
+  return Object.values(appWindows).some(
+    (win) => win && !win.isDestroyed() && win.webContents === event.sender,
+  );
+}
+function agendaOwner(event) {
+  if (isAppWindow(event)) return AGENDA_WINDOW_KEY;
+  return agendaWorkspaceForEvent(event, [...windows, ...localAgendaWindows], config().baseURL);
+}
 function trustedCore(event) {
   const command = require("../windows/windowManager").get("command");
   if (!command || event.sender !== command.webContents || event.senderFrame !== event.sender.mainFrame) throw new Error("Janela principal necessária.");
@@ -452,7 +468,7 @@ function init() {
   ipcMain.handle("metis-quick:pending", event => { trustedCore(event); return quickMeeting.peek(); });
   ipcMain.handle("metis-quick:ack", (event, identifier) => { trustedCore(event); quickMeeting.acknowledge(identifier); });
   ipcMain.handle("metis-notes:agenda-workspaces", async event => {
-    const owner = agendaWorkspaceForEvent(event, [...windows, ...localAgendaWindows], config().baseURL);
+    const owner = agendaOwner(event);
     if (owner !== AGENDA_WINDOW_KEY) {
       const workspace = config().workspaces.find(item => item.id === owner && !item.archived);
       return workspace ? [{ id: workspace.id, name: workspace.name, color: workspace.color }] : [];
@@ -462,7 +478,7 @@ function init() {
       .map(({ id, name, color }) => ({ id, name, color }));
   });
   ipcMain.handle("metis-notes:agenda-schedule", async (event, range = {}) => {
-    const workspace = agendaWorkspaceForEvent(event, [...windows, ...localAgendaWindows], config().baseURL);
+    const workspace = agendaOwner(event);
     const start = new Date(range.start);
     const end = new Date(range.end);
     if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start || end - start > 31 * 86400000) {
@@ -478,7 +494,7 @@ function init() {
       : request(path, {}, workspace === AGENDA_WINDOW_KEY ? undefined : workspace);
   });
   ipcMain.handle("metis-notes:quick-meeting", async (event, args = {}) => {
-    const owner = agendaWorkspaceForEvent(event, [...windows, ...localAgendaWindows], config().baseURL);
+    const owner = agendaOwner(event);
     const workspace = owner === AGENDA_WINDOW_KEY ? String(args.workspace || "") : owner;
     return quickMeeting.request(workspace, args, {
       agendaEvent: {

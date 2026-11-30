@@ -597,7 +597,9 @@
 .interview-error,
 .interview-error-banner { color: var(--color-danger-light); font-size: 10px; line-height: 1.4; }
 .interview-error { margin: 8px 0; }
-.interview-error-banner { padding: 6px 12px; border-bottom: 1px solid rgb(var(--color-danger-rgb) / 0.18); background: rgb(var(--color-danger-rgb) / 0.08); }
+.interview-error-banner { padding: 6px 12px; border-bottom: 1px solid rgb(var(--color-danger-rgb) / 0.18); background: rgb(var(--color-danger-rgb) / 0.08); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.interview-error-action { flex: 0 0 auto; padding: 4px 9px; border: 1px solid rgb(var(--color-danger-rgb) / 0.45); border-radius: 5px; background: rgb(var(--color-danger-rgb) / 0.16); color: var(--color-danger-light); font: inherit; font-size: 10px; font-weight: 700; cursor: pointer; }
+.interview-error-action:hover { background: rgb(var(--color-danger-rgb) / 0.3); }
 
 .interview-workspace {
   flex: 1;

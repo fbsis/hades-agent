@@ -25,9 +25,35 @@ describe('quick meetings', () => {
     expect(() => coordinator.request('other')).toThrow('andamento');
     expect(show).toHaveBeenCalledOnce();
   });
-  it('does not interrupt an active meeting or accept an unknown company', () => {
+  it('does not interrupt an active meeting of another company or accept an unknown company', () => {
+    expect(() => setup([{ status: 'active', config: { workspaceId: 'other' } }]).coordinator.request('client')).toThrow('andamento');
     expect(() => setup([{ status: 'active' }]).coordinator.request('client')).toThrow('andamento');
     expect(() => setup().coordinator.request('unknown')).toThrow('Empresa');
+  });
+
+  it('reopens the meeting that is already running for the same company', () => {
+    const active = { id: 'interview-live', status: 'active', config: { workspaceId: 'client', company: 'Client' } };
+    const { coordinator, show, notify } = setup([active]);
+    expect(coordinator.request('client')).toEqual({ queued: false, resumed: true, sessionId: 'interview-live' });
+    expect(show).toHaveBeenCalledOnce();
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ resume: true, sessionId: 'interview-live', id: 'interview-live' }));
+    expect(coordinator.peek()).toBeNull();
+  });
+
+  it('ignores test-mode meetings when deciding whether one is running', () => {
+    const test = { id: 'interview-test', status: 'active', isTestMode: true, config: { workspaceId: 'client' } };
+    const { coordinator } = setup([test]);
+    expect(coordinator.request('client')).toEqual({ queued: true });
+  });
+
+  it('brings back the pending launch of the same company instead of failing', () => {
+    const { coordinator, show, notify } = setup();
+    coordinator.request('client');
+    const first = coordinator.peek();
+    expect(coordinator.request('client')).toEqual({ queued: true, reused: true });
+    expect(coordinator.peek()).toBe(first);
+    expect(show).toHaveBeenCalledTimes(2);
+    expect(notify).toHaveBeenCalledTimes(2);
   });
   it('derives company from the owning main-frame window, not arguments or last selection', () => {
     const frame = { url: 'https://work.example/?desktop_workspace=other' };

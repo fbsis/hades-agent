@@ -50,6 +50,9 @@ export interface ElectronAPI {
   toggleMic: (enabled: boolean) => void;
   toggleAudio: (enabled: boolean) => void;
   requestMicrophoneAccess: () => Promise<IPCResponse<MicrophoneAccessResult>>;
+  getScreenAccess: () => Promise<IPCResponse<ScreenAccessResult>>;
+  requestScreenAccess: () => Promise<IPCResponse<ScreenAccessResult>>;
+  openScreenCaptureSettings: () => Promise<IPCResponse<boolean>>;
   
   // Messaging & Notifications
   sendMessage: (text: string, image?: string | null) => void;
@@ -246,6 +249,13 @@ export interface MicrophoneAccessResult {
   granted: boolean;
   status: 'not-determined' | 'granted' | 'denied' | 'restricted' | 'unknown';
 }
+
+/**
+ * Screen & system audio recording is a separate macOS authorization. There is
+ * no programmatic prompt: it is raised by the first capture attempt, so the
+ * status is the only reliable signal.
+ */
+export type ScreenAccessResult = MicrophoneAccessResult;
 
 export interface AudioSettings {
   inputDeviceId: string;

@@ -66,6 +66,13 @@ contextBridge.exposeInMainWorld('electron', {
   showWorkNotes: () => ipcRenderer.send('show-work-notes'),
   showWorkAgenda: () => ipcRenderer.send('show-work-agenda'),
   getPendingQuickMeeting: () => ipcRenderer.invoke('metis-quick:pending'),
+  // Agenda bridge for application windows. The dedicated agenda window uses its
+  // own narrower preload; this one lets the copilot render the same view.
+  metisAgenda: {
+    getWorkspaces: () => ipcRenderer.invoke('metis-notes:agenda-workspaces'),
+    getSchedule: range => ipcRenderer.invoke('metis-notes:agenda-schedule', range),
+    quickMeeting: context => ipcRenderer.invoke('metis-notes:quick-meeting', context),
+  },
   acknowledgeQuickMeeting: id => ipcRenderer.invoke('metis-quick:ack', id),
   onQuickMeetingRequest: callback => {
     const handler = (_event, request) => callback(request);
@@ -84,6 +91,9 @@ contextBridge.exposeInMainWorld('electron', {
   toggleMic: (enabled) => ipcRenderer.send('toggle-mic', enabled),
   toggleAudio: (enabled) => ipcRenderer.send('toggle-audio', enabled),
   requestMicrophoneAccess: () => ipcRenderer.invoke('media-request-microphone-access'),
+  getScreenAccess: () => ipcRenderer.invoke('media-get-screen-access'),
+  requestScreenAccess: () => ipcRenderer.invoke('media-request-screen-access'),
+  openScreenCaptureSettings: () => ipcRenderer.invoke('media-open-screen-settings'),
 
   // --- Chat & Persistence ---
   getChat: () => ipcRenderer.invoke('get-chat-history'),
