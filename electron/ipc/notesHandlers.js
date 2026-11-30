@@ -1,5 +1,7 @@
 const { BrowserWindow, ipcMain } = require('electron');
+const { randomUUID } = require('node:crypto');
 const notes = require('../services/notesService');
+const agent = require('../services/agentService');
 const logger = require('../services/logger');
 
 /**
@@ -35,6 +37,16 @@ function registerNotesHandlers() {
       if (!(error instanceof Error && /não autorizada/.test(error.message))) {
         logger.warn('NOTES', `list failed: ${error?.message || error}`);
       }
+      return failure(error);
+    }
+  });
+
+  ipcMain.handle('notes:get', async (event, id, workspace) => {
+    try {
+      trustedLocalNotes(event);
+      return { ok: true, data: await notes.get(id, workspace) };
+    } catch (error) {
+      logger.warn('NOTES', `get failed: ${error?.message || error}`);
       return failure(error);
     }
   });
@@ -111,6 +123,97 @@ function registerNotesHandlers() {
         ? service.toggleNativeNotesPinned(win)
         : service.nativeNotesPinned(win);
       return { ok: true, data: { pinned } };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+  // --- chat (agente do workspace) -----------------------------------------
+  // Streams are per window and cancellable; events go to the window that asked.
+  const streams = new Map();
+
+  ipcMain.handle('notes:chat-status', async (event, workspace) => {
+    try {
+      trustedLocalNotes(event);
+      return { ok: true, data: await agent.status(workspace) };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+  ipcMain.handle('notes:chat-list', async (event, workspace) => {
+    try {
+      trustedLocalNotes(event);
+      return { ok: true, data: await agent.listConversations(workspace) };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+  ipcMain.handle('notes:chat-get', async (event, workspace, conversationId) => {
+    try {
+      trustedLocalNotes(event);
+      return { ok: true, data: await agent.getConversation(workspace, conversationId) };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+  ipcMain.handle('notes:chat-create', async (event, workspace, title) => {
+    try {
+      trustedLocalNotes(event);
+      return { ok: true, data: await agent.createConversation(workspace, title) };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+  ipcMain.handle('notes:chat-confirm', async (event, workspace, proposalId, confirm) => {
+    try {
+      trustedLocalNotes(event);
+      return { ok: true, data: await agent.confirmProposal(workspace, proposalId, confirm) };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+  ipcMain.handle('notes:chat-send', async (event, workspace, conversationId, content) => {
+    try {
+      trustedLocalNotes(event);
+      const streamId = randomUUID();
+      const controller = new AbortController();
+      streams.set(streamId, { controller, sender: event.sender });
+      const push = payload => {
+        if (event.sender.isDestroyed()) return;
+        event.sender.send('notes:chat-event', streamId, payload);
+      };
+      void agent.sendMessage({
+        workspaceId: workspace,
+        conversationId,
+        content,
+        signal: controller.signal,
+        onEvent: push
+      }).catch(error => {
+        if (controller.signal.aborted) return;
+        logger.warn('NOTES', `chat stream failed: ${error?.message || error}`);
+        push({ type: 'error', message: error?.message || 'Falha ao falar com o agente.' });
+      }).finally(() => {
+        streams.delete(streamId);
+      });
+      return { ok: true, data: { streamId } };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+  ipcMain.handle('notes:chat-stop', (event, streamId) => {
+    try {
+      trustedLocalNotes(event);
+      const stream = streams.get(streamId);
+      if (!stream) return { ok: true, data: false };
+      stream.controller.abort();
+      streams.delete(streamId);
+      return { ok: true, data: true };
     } catch (error) {
       return failure(error);
     }

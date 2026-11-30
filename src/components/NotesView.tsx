@@ -19,11 +19,13 @@ import {
   Quote,
   RefreshCw,
   Search,
+  Sparkles,
   StickyNote,
   Trash2,
   TriangleAlert,
   X
 } from 'lucide-react';
+import NotesChat, { type ChatBridge } from './NotesChat';
 import type { Note, NoteSaveInput, NoteWorkspace, NotesResult } from '../types/notes';
 import {
   clearDraft,
@@ -50,6 +52,8 @@ type Bridge = {
   close: () => Promise<NotesResult<boolean>>;
   pinStatus: () => Promise<NotesResult<{ pinned: boolean }>>;
   togglePin: () => Promise<NotesResult<{ pinned: boolean }>>;
+  get: (id: number, workspace: string) => Promise<NotesResult<Note | null>>;
+  chat: ChatBridge;
 };
 declare global { interface Window { metisNativeNotes?: Bridge } }
 
@@ -99,6 +103,13 @@ const NotesView = () => {
   const [conflict, setConflict] = useState(false);
   const [listOpen, setListOpen] = useState(true);
   const [pinned, setPinned] = useState(false);
+  const [tab, setTab] = useState<'notes' | 'chat'>(() => {
+    try {
+      return window.localStorage.getItem('metis.notes.tab') === 'chat' ? 'chat' : 'notes';
+    } catch {
+      return 'notes';
+    }
+  });
 
   const editorRef = useRef<HTMLDivElement>(null);
   const renderedNoteRef = useRef<number | 'new' | null>(null);
@@ -166,6 +177,20 @@ const NotesView = () => {
     }).catch(() => undefined);
   }, [bridge]);
 
+  useEffect(() => {
+    try { window.localStorage.setItem('metis.notes.tab', tab); } catch { /* ignore */ }
+  }, [tab]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey)) return;
+      if (event.key === '1') { event.preventDefault(); setTab('notes'); }
+      if (event.key === '2') { event.preventDefault(); setTab('chat'); }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   const togglePin = useCallback(async () => {
     if (!bridge) return;
     const result = await bridge.togglePin().catch(() => null);
@@ -191,6 +216,26 @@ const NotesView = () => {
       ? { id: note.id, workspace: note.workspace, title: local.title, content: local.content, revision: local.revision }
       : draftFromNote(note));
   }, [applyDraft]);
+
+  /** A note cited by the chat opens in the notes tab, even from another scope. */
+  const openNoteFromChat = useCallback(async (noteId: number, workspace: string) => {
+    setTab('notes');
+    const known = notes.find(note => note.id === noteId);
+    if (known) {
+      openNote(known);
+      return;
+    }
+    if (!bridge) return;
+    const result = await bridge.get(noteId, workspace);
+    if (!result.ok || !result.data) {
+      setError(result.ok ? 'Nota não encontrada.' : result.error);
+      return;
+    }
+    const loaded = result.data;
+    setNotes(current => sortNotes([loaded, ...current.filter(note => note.id !== loaded.id)]));
+    setScope(workspace);
+    openNote(loaded);
+  }, [bridge, notes, openNote]);
 
   // --- saving --------------------------------------------------------------
 
@@ -446,6 +491,37 @@ const NotesView = () => {
         </div>
       </header>
 
+      <nav className="notes-tabs" role="tablist" aria-label="Notas e chat">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'notes'}
+          className={tab === 'notes' ? 'active' : ''}
+          onClick={() => setTab('notes')}
+        >
+          <StickyNote size={13} /> Notas <kbd>⌘1</kbd>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'chat'}
+          className={tab === 'chat' ? 'active' : ''}
+          onClick={() => setTab('chat')}
+        >
+          <Sparkles size={13} /> Chat <kbd>⌘2</kbd>
+        </button>
+      </nav>
+
+      {tab === 'chat' && (
+        <NotesChat
+          bridge={bridge?.chat}
+          workspaces={workspaces}
+          scope={scope}
+          onOpenNote={(noteId, workspace) => void openNoteFromChat(noteId, workspace)}
+        />
+      )}
+
+      {tab === 'notes' && <>
       <header className="notes-header">
         <div className="notes-heading">
           <span className="notes-mark"><StickyNote size={18} /></span>
@@ -630,6 +706,7 @@ const NotesView = () => {
           )}
         </section>
       </div>
+      </>}
     </main>
   );
 };

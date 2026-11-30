@@ -96,6 +96,15 @@ async function list(options = {}) {
   return notes.sort(byNewest);
 }
 
+async function get(id, workspace) {
+  const noteId = Number(id);
+  const owner = String(workspace || '');
+  if (!Number.isFinite(noteId) || !owner) {
+    throw Object.assign(new Error('Nota inválida.'), { status: 400 });
+  }
+  return normalizeNote(await syncService().request(`${NOTE_PATH}/${noteId}`, {}, owner));
+}
+
 async function create(input = {}) {
   const workspace = String(input.workspace || '');
   if (!workspace) throw Object.assign(new Error('Workspace obrigatório.'), { status: 400 });
@@ -144,4 +153,4 @@ async function remove(id, workspace) {
   return true;
 }
 
-module.exports = { list, create, update, remove, activeWorkspaces };
+module.exports = { list, get, create, update, remove, activeWorkspaces };

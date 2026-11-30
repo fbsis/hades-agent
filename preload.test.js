@@ -39,8 +39,14 @@ function loadNotesPreload() {
     contextBridge: {
       exposeInMainWorld: (key, api) => { world[key] = api; }
     },
-    ipcRenderer: { invoke, send: vi.fn(), on: vi.fn(), removeListener: vi.fn() }
+    ipcRenderer: {
+      invoke,
+      send: vi.fn(),
+      on: (channel, handler) => { listeners.push([channel, handler]); },
+      removeListener: vi.fn()
+    }
   };
+  const listeners = [];
   const source = readFileSync(new URL('./electron/work/native-notes-preload.js', import.meta.url), 'utf8');
   vm.runInNewContext(source, {
     require: name => (name === 'electron' ? electron : require(name)),
@@ -51,7 +57,7 @@ function loadNotesPreload() {
     setTimeout,
     clearTimeout
   }, { filename: 'native-notes-preload.js' });
-  return { world, invoke };
+  return { world, invoke, listeners };
 }
 
 describe('native notes preload', () => {
@@ -59,8 +65,8 @@ describe('native notes preload', () => {
     const { world } = loadNotesPreload();
     expect(Object.keys(world)).toEqual(['metisNativeNotes']);
     expect(Object.keys(world.metisNativeNotes).sort()).toEqual([
-      'close', 'create', 'list', 'minimize', 'openInWeb', 'pinStatus',
-      'remove', 'toggleMaximize', 'togglePin', 'update', 'workspaces'
+      'chat', 'close', 'create', 'get', 'list', 'minimize', 'openInWeb',
+      'pinStatus', 'remove', 'toggleMaximize', 'togglePin', 'update', 'workspaces'
     ]);
   });
 
@@ -71,6 +77,44 @@ describe('native notes preload', () => {
 
     expect(invoke.mock.calls[0]).toEqual(['notes:list', { workspace: 'all' }]);
     expect(invoke.mock.calls[1]).toEqual(['notes:update', 7, { workspace: 'globo', title: 't', content: 'c', revision: 2 }]);
+  });
+
+  it('exposes the chat surface with an event stream per stream id', () => {
+    const { world } = loadNotesPreload();
+    expect(Object.keys(world.metisNativeNotes.chat).sort()).toEqual([
+      'confirm', 'create', 'get', 'list', 'onEvent', 'send', 'status', 'stop'
+    ]);
+  });
+
+  it('routes chat calls to their own channels', async () => {
+    const { world, invoke } = loadNotesPreload();
+    await world.metisNativeNotes.chat.status('globo');
+    await world.metisNativeNotes.chat.send('globo', 'conv-1', 'oi');
+    await world.metisNativeNotes.chat.confirm('globo', 'p1', true);
+    await world.metisNativeNotes.chat.stop('stream-1');
+    await world.metisNativeNotes.get(42, 'globo');
+
+    expect(invoke.mock.calls).toEqual([
+      ['notes:chat-status', 'globo'],
+      ['notes:chat-send', 'globo', 'conv-1', 'oi'],
+      ['notes:chat-confirm', 'globo', 'p1', true],
+      ['notes:chat-stop', 'stream-1'],
+      ['notes:get', 42, 'globo']
+    ]);
+  });
+
+  it('delivers only the events of its own stream', () => {
+    const { world, listeners } = loadNotesPreload();
+    const received = [];
+    const off = world.metisNativeNotes.chat.onEvent('stream-a', event => received.push(event));
+    for (const [channel, handler] of listeners) {
+      if (channel === 'notes:chat-event') {
+        handler({}, 'stream-b', { type: 'delta', text: 'outro' });
+        handler({}, 'stream-a', { type: 'delta', text: 'meu' });
+      }
+    }
+    off();
+    expect(received).toEqual([{ type: 'delta', text: 'meu' }]);
   });
 
   it('drives the frameless window chrome', async () => {
