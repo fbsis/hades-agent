@@ -198,18 +198,14 @@ export const useInterviewCopilot = (options: { embedded?: boolean; onClosePanel?
           if (current.config.saveTranscript) {
             queueMicrotask(() => electronService.saveInterviewTurn(current.id, turn));
           }
-          if (turn.source === 'interviewer' && turn.isQuestion) {
-            queueMicrotask(() => {
-              setSelectedTurnId(turn.id);
-              if (!questionDraftEditedRef.current) {
-                setProgrammaticQuestionDraft(turn.text);
-              }
-              setActiveAnswerId(turn.answerId || null);
-            });
-          }
         }
         return { ...current, transcript, updatedAt: new Date().toISOString() };
       });
+      // No auto-follow on a new question, on purpose. The answer pane is state
+      // the user owns: an incoming question must never replace the answer being
+      // read, copied or refined. Advancing is always explicit (Resposta rapida,
+      // Responder, or a transcript click), which keeps questionDraft,
+      // selectedTurnId and activeAnswerId moving together.
       if (delta.isFinal && delta.source === 'interviewer' && conversationCopilotActiveRef.current) {
         const startedAt = new Date(previousTurn?.startedAt || delta.timestamp).getTime();
         const endedAt = new Date(delta.timestamp).getTime();
@@ -652,12 +648,7 @@ export const useInterviewCopilot = (options: { embedded?: boolean; onClosePanel?
       updatedAt: now
     }));
     setLastSpeechAt(Date.now());
-    if (turn.isQuestion) {
-      setSelectedTurnId(turn.id);
-      setProgrammaticQuestionDraft(turn.text);
-      setActiveAnswerId(null);
-    }
-  }, [setProgrammaticQuestionDraft, updateSessionState]);
+  }, [updateSessionState]);
 
   const requestAnswer = useCallback(async (
     variant: InterviewAnswerVariant = 'answer',
@@ -1027,7 +1018,13 @@ export const useInterviewCopilot = (options: { embedded?: boolean; onClosePanel?
       }
 
       const question = quickFragments.join(' ');
+      const answeredQuestion = `${latestTurn.text}${latestTurn.pendingText}`.trim();
       setSelectedTurnId(latestTurn.id);
+      // Keep the pane coherent with the explicit request: show the turn that is
+      // being answered, unless the user is mid-edit.
+      if (answeredQuestion && !questionDraftEditedRef.current) {
+        setProgrammaticQuestionDraft(answeredQuestion);
+      }
       setActiveAnswerId(latestTurn.answerId || null);
       setIsPreparingQuickAnswer(false);
       await requestAnswer('quick', {
@@ -1039,7 +1036,7 @@ export const useInterviewCopilot = (options: { embedded?: boolean; onClosePanel?
     } finally {
       setIsPreparingQuickAnswer(false);
     }
-  }, [isPreparingQuickAnswer, questionDraft, requestAnswer]);
+  }, [isPreparingQuickAnswer, questionDraft, requestAnswer, setProgrammaticQuestionDraft]);
 
   const captureScreen = useCallback(async () => {
     const activeSession = sessionRef.current;
