@@ -60,13 +60,15 @@ async function request(apiPath, options = {}, workspace) {
   if (workspace === undefined && /\/api\/v1\/calendar\/events(?:\?|$)/.test(apiPath)) {
     const tokens = (cfg.workspaces || []).filter(item => !item.archived && item.token);
     if (!tokens.length) throw new Error("Nenhum workspace Metis está sincronizado neste computador.");
-    const responses = await Promise.all(tokens.map(async item => {
+    // One slow or unreachable workspace must not blank the whole calendar: keep
+    // every workspace that answered and only fail when none did.
+    const settled = await Promise.allSettled(tokens.map(async item => {
       const url = new URL(base + apiPath);
       url.searchParams.set("workspace", item.id);
       const response = await fetch(url.toString(), {
         ...options,
         headers: { ...(options.headers || {}), Authorization: "Bearer " + item.token },
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(10000),
       });
       const text = await response.text();
       if (text.length > 2_000_000) throw new Error("Resposta acima do limite");
@@ -74,7 +76,20 @@ async function request(apiPath, options = {}, workspace) {
       if (!response.ok) throw new Error(typeof body.detail === "string" ? body.detail : "Falha ao consultar agenda");
       return Array.isArray(body.data) ? body.data : [];
     }));
-    return responses.flat();
+    const events = [];
+    let failure;
+    for (const result of settled) {
+      if (result.status === "fulfilled") events.push(...result.value);
+      else failure = failure || result.reason;
+    }
+    if (!settled.some(result => result.status === "fulfilled")) {
+      const detail = failure?.name === "TimeoutError"
+        ? "A agenda demorou demais para responder."
+        : failure?.message || "Falha ao consultar a agenda.";
+      throw new Error(detail);
+    }
+    if (failure) require("./logger").warn("WORK_SYNC", `Agenda parcial: ${failure?.message || failure}`);
+    return events;
   }
   const response = await fetch(base + apiPath, {
     ...options,
