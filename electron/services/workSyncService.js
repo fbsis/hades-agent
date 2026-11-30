@@ -223,14 +223,22 @@ function openNativeNotes(workspace = "all") {
     existing.focus();
     return existing;
   }
+  const prefs = cfg.windows[k] || {};
   const area = screen.getPrimaryDisplay().workArea;
-  const width = Math.min(area.width, 1080);
-  const height = Math.min(area.height, 780);
+  // Compact by default and remembered afterwards: the window content, not the
+  // frame, is what the size refers to.
+  const width = Math.min(area.width, Math.max(560, Number(prefs.bounds?.width) || 820));
+  const height = Math.min(area.height, Math.max(420, Number(prefs.bounds?.height) || 560));
   const win = new BrowserWindow({
     width,
     height,
-    x: Math.max(area.x, area.x + area.width - width - 30),
-    y: Math.min(area.y + 40, area.y + area.height - height - 20),
+    ...(Number.isFinite(prefs.bounds?.x) && Number.isFinite(prefs.bounds?.y)
+      ? { x: prefs.bounds.x, y: prefs.bounds.y }
+      : { x: Math.max(area.x, area.x + area.width - width - 30), y: Math.min(area.y + 40, area.y + area.height - height - 20) }),
+    useContentSize: true,
+    minWidth: 560,
+    minHeight: 420,
+    backgroundColor: "#11151c",
     title: `Metis — Notas${connection ? " — " + connection.name : ""}`,
     show: false,
     autoHideMenuBar: true,
@@ -249,13 +257,31 @@ function openNativeNotes(workspace = "all") {
     if (/^https?:\/\//.test(url)) void shell.openExternal(url);
     return { action: "deny" };
   });
+  let boundsTimer;
+  const rememberBounds = () => {
+    if (win.isDestroyed()) return;
+    clearTimeout(boundsTimer);
+    boundsTimer = setTimeout(() => {
+      if (win.isDestroyed()) return;
+      persist({
+        windows: { ...config().windows, [k]: { ...config().windows[k], bounds: win.getBounds() } },
+      });
+    }, 400);
+    boundsTimer.unref?.();
+  };
+  win.on("resize", rememberBounds);
+  win.on("move", rememberBounds);
   win.on("close", (event) => {
     if (!app.isQuitting) {
+      rememberBounds();
       event.preventDefault();
       win.hide();
     }
   });
-  win.on("closed", () => nativeNotesWindows.delete(k));
+  win.on("closed", () => {
+    clearTimeout(boundsTimer);
+    nativeNotesWindows.delete(k);
+  });
   win.once("ready-to-show", () => {
     win.show();
     win.focus();
