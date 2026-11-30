@@ -66,13 +66,6 @@ contextBridge.exposeInMainWorld('electron', {
   showWorkNotes: () => ipcRenderer.send('show-work-notes'),
   showWorkAgenda: () => ipcRenderer.send('show-work-agenda'),
   getPendingQuickMeeting: () => ipcRenderer.invoke('metis-quick:pending'),
-  // Agenda bridge for application windows. The dedicated agenda window uses its
-  // own narrower preload; this one lets the copilot render the same view.
-  metisAgenda: {
-    getWorkspaces: () => ipcRenderer.invoke('metis-notes:agenda-workspaces'),
-    getSchedule: range => ipcRenderer.invoke('metis-notes:agenda-schedule', range),
-    quickMeeting: context => ipcRenderer.invoke('metis-notes:quick-meeting', context),
-  },
   acknowledgeQuickMeeting: id => ipcRenderer.invoke('metis-quick:ack', id),
   onQuickMeetingRequest: callback => {
     const handler = (_event, request) => callback(request);
@@ -289,4 +282,16 @@ contextBridge.exposeInMainWorld('electron', {
   },
   disableShortcuts: () => ipcRenderer.invoke('disable-shortcuts'),
   enableShortcuts: () => ipcRenderer.invoke('enable-shortcuts'),
+});
+
+/**
+ * Agenda bridge for the application windows, so the copilot can render the same
+ * calendar the dedicated agenda window shows. It lives at the top level because
+ * that is the surface the view reads (`window.metisAgenda`); the agenda window
+ * gets the identical shape from its own narrower preload.
+ */
+contextBridge.exposeInMainWorld('metisAgenda', {
+  getWorkspaces: () => ipcRenderer.invoke('metis-notes:agenda-workspaces'),
+  getSchedule: (range) => ipcRenderer.invoke('metis-notes:agenda-schedule', range),
+  quickMeeting: (context) => ipcRenderer.invoke('metis-notes:quick-meeting', context),
 });
