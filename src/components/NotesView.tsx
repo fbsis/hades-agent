@@ -133,7 +133,17 @@ const NotesView = () => {
     const next = sortNotes(result.data);
     setNotes(next);
     writeNotesCache(next);
-  }, [bridge, includeArchived, scope]);
+    // Adopt the server copy of the open note, but only while there is no
+    // unsaved local edit: the local draft is the user's work in progress.
+    const current = draftRef.current;
+    if (current && current.id !== 'new' && !readDraft(current.id)) {
+      const fresh = next.find(note => note.id === current.id);
+      if (fresh && (fresh.title !== current.title || fresh.content !== current.content)) {
+        renderedNoteRef.current = null;
+        applyDraft(draftFromNote(fresh));
+      }
+    }
+  }, [applyDraft, bridge, includeArchived, scope]);
 
   useEffect(() => {
     if (!bridge) return;
@@ -366,7 +376,18 @@ const NotesView = () => {
 
   // --- render --------------------------------------------------------------
 
-  const visible = useMemo(() => filterNotes(notes, query), [notes, query]);
+  // Newest first: the list order must not depend on how `notes` was populated.
+  const visible = useMemo(() => sortNotes(filterNotes(notes, query)), [notes, query]);
+
+  // Always start with the newest note open: the first item of the list. Runs
+  // whenever nothing is selected (first paint, after deleting, on a workspace
+  // switch) and never while a new note is being typed.
+  useEffect(() => {
+    if (visible.length === 0) return;
+    if (draft?.id === 'new') return;
+    if (selectedId !== null && visible.some(note => note.id === selectedId)) return;
+    openNote(visible[0]);
+  }, [draft?.id, openNote, selectedId, visible]);
   const currentWorkspace = workspaces.find(item => item.id === (draft?.workspace || scope));
   const statusLabel = saveState === 'saving'
     ? 'Salvando…'
