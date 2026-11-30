@@ -310,6 +310,9 @@ function toggleNativeNotesPinned(win) {
   if (!key) return false;
   const pinned = !config().windows[key]?.pinned;
   preferences(key, { pinned });
+  // Apply on the reporting window as well: preferences resolves the window by
+  // key, and this is the one the user actually clicked.
+  if (win && !win.isDestroyed()) win.setAlwaysOnTop(pinned, "floating");
   return pinned;
 }
 /** Asks which workspace to open, like the web notes window used to. */
@@ -513,7 +516,9 @@ function preferences(k, change) {
   persist({
     windows: { ...cfg.windows, [k]: { ...cfg.windows[k], ...allowed } },
   });
-  const win = windows.get(k);
+  // Native notes windows live in their own map: looking only at `windows`
+  // persisted the preference but never applied it to the live window.
+  const win = windows.get(k) || nativeNotesWindows.get(k);
   if (win) applyPreferences(k, win);
   registerShortcuts();
   rebuildTray();
