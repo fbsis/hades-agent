@@ -11,13 +11,18 @@ import {
   List,
   ListOrdered,
   LoaderCircle,
+  Maximize2,
+  Minus,
+  Pin,
+  PinOff,
   Plus,
   Quote,
   RefreshCw,
   Search,
   StickyNote,
   Trash2,
-  TriangleAlert
+  TriangleAlert,
+  X
 } from 'lucide-react';
 import type { Note, NoteSaveInput, NoteWorkspace, NotesResult } from '../types/notes';
 import {
@@ -40,6 +45,11 @@ type Bridge = {
   remove: (id: number, workspace: string) => Promise<NotesResult<boolean>>;
   workspaces: () => Promise<NotesResult<NoteWorkspace[]>>;
   openInWeb: (workspace: string) => Promise<NotesResult<boolean>>;
+  minimize: () => Promise<NotesResult<boolean>>;
+  toggleMaximize: () => Promise<NotesResult<boolean>>;
+  close: () => Promise<NotesResult<boolean>>;
+  pinStatus: () => Promise<NotesResult<{ pinned: boolean }>>;
+  togglePin: () => Promise<NotesResult<{ pinned: boolean }>>;
 };
 declare global { interface Window { metisNativeNotes?: Bridge } }
 
@@ -88,6 +98,7 @@ const NotesView = () => {
   const [error, setError] = useState('');
   const [conflict, setConflict] = useState(false);
   const [listOpen, setListOpen] = useState(true);
+  const [pinned, setPinned] = useState(false);
 
   const editorRef = useRef<HTMLDivElement>(null);
   const renderedNoteRef = useRef<number | 'new' | null>(null);
@@ -150,6 +161,15 @@ const NotesView = () => {
     void bridge.workspaces().then(result => {
       if (result.ok) setWorkspaces(result.data);
     });
+    void bridge.pinStatus().then(result => {
+      if (result.ok) setPinned(result.data.pinned);
+    }).catch(() => undefined);
+  }, [bridge]);
+
+  const togglePin = useCallback(async () => {
+    if (!bridge) return;
+    const result = await bridge.togglePin().catch(() => null);
+    if (result?.ok) setPinned(result.data.pinned);
   }, [bridge]);
 
   useEffect(() => {
@@ -399,6 +419,36 @@ const NotesView = () => {
 
   return (
     <main className={`notes-view ${listOpen ? '' : 'list-hidden'}`}>
+      <header className="notes-titlebar" onDoubleClick={() => void bridge?.toggleMaximize()}>
+        <div className="notes-titlebar-drag">
+          <span className="notes-titlebar-mark"><StickyNote size={12} /></span>
+          <strong>Notas</strong>
+          {currentWorkspace && <span className="notes-titlebar-scope">· {currentWorkspace.name}</span>}
+          {pinned && <span className="notes-titlebar-pin">fixada no topo</span>}
+        </div>
+        <div className="notes-titlebar-controls">
+          <button
+            type="button"
+            className={`notes-window-btn ${pinned ? 'active' : ''}`}
+            title={pinned ? 'Deixar de manter no topo' : 'Manter sempre no topo'}
+            aria-pressed={pinned}
+            aria-label={pinned ? 'Deixar de manter no topo' : 'Manter sempre no topo'}
+            onClick={() => void togglePin()}
+          >
+            {pinned ? <PinOff size={13} /> : <Pin size={13} />}
+          </button>
+          <button type="button" className="notes-window-btn" title="Minimizar" aria-label="Minimizar" onClick={() => void bridge?.minimize()}>
+            <Minus size={13} />
+          </button>
+          <button type="button" className="notes-window-btn" title="Maximizar" aria-label="Maximizar" onClick={() => void bridge?.toggleMaximize()}>
+            <Maximize2 size={12} />
+          </button>
+          <button type="button" className="notes-window-btn close" title="Fechar" aria-label="Fechar" onClick={() => void bridge?.close()}>
+            <X size={13} />
+          </button>
+        </div>
+      </header>
+
       <header className="notes-header">
         <div className="notes-heading">
           <span className="notes-mark"><StickyNote size={18} /></span>

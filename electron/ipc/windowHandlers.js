@@ -249,8 +249,9 @@ function registerWindowHandlers() {
   ipcMain.on('show-work-agenda', () => {
     require('../services/workSyncService').openAgendaWindow();
   });
-  ipcMain.on('show-work-native-notes', () => {
-    require('../services/workSyncService').openNativeNotesWindow();
+  ipcMain.on('show-work-native-notes', event => {
+    require('../services/workSyncService')
+      .openNativeNotesMenu(BrowserWindow.fromWebContents(event.sender));
   });
 
   /**

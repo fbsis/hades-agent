@@ -14,7 +14,7 @@ body { margin: 0; background: #11151c; }
   display: flex;
   flex-direction: column;
   height: 100vh;
-  padding: 16px 18px 12px;
+  padding: 0;
   color: #e7edf5;
   background: radial-gradient(ellipse at 18% -25%, #1d3a37 0, transparent 46%), var(--notes-bg);
   font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -22,8 +22,32 @@ body { margin: 0; background: #11151c; }
 
 .notes-view * { box-sizing: border-box; }
 
+/* --- barra de título própria (janela sem moldura) ------------------------- */
+.notes-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: 0 0 auto;
+  height: 34px;
+  padding: 0 8px 0 14px;
+  border-bottom: 1px solid var(--notes-line);
+  background: rgba(255, 255, 255, 0.02);
+  -webkit-app-region: drag;
+  user-select: none;
+}
+.notes-titlebar-drag { display: flex; align-items: center; gap: 7px; color: #93a3ab; font-size: 11px; }
+.notes-titlebar-mark { display: grid; place-items: center; width: 20px; height: 20px; border: 1px solid rgba(101, 215, 177, 0.3); border-radius: 6px; color: var(--notes-accent); background: rgba(101, 215, 177, 0.08); }
+.notes-titlebar-drag strong { color: #cfdde2; font-size: 11px; font-weight: 700; letter-spacing: 0.01em; }
+.notes-titlebar-scope { color: #6f837f; }
+.notes-titlebar-pin { margin-left: 4px; padding: 1px 6px; border-radius: 999px; background: rgba(101, 215, 177, 0.14); color: #8fe3c6; font-size: 9px; font-weight: 700; letter-spacing: 0.04em; }
+.notes-titlebar-controls { display: flex; align-items: center; gap: 2px; -webkit-app-region: no-drag; }
+.notes-window-btn { display: grid; place-items: center; width: 26px; height: 22px; border: 0; border-radius: 5px; background: transparent; color: #94a4ac; cursor: pointer; }
+.notes-window-btn:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.notes-window-btn.active { color: #8fe3c6; background: rgba(101, 215, 177, 0.14); }
+.notes-window-btn.close:hover { background: #c8485a; color: #fff; }
+
 /* --- header --------------------------------------------------------------- */
-.notes-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--notes-line); }
+.notes-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 18px 10px; border-bottom: 1px solid var(--notes-line); }
 .notes-heading { display: flex; align-items: center; gap: 12px; }
 .notes-mark { display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid rgba(86, 198, 162, 0.33); border-radius: 12px; color: var(--notes-accent); background: rgba(85, 194, 155, 0.08); }
 .notes-heading p { margin: 0 0 3px; color: #83a39c; font-size: 9px; font-weight: 800; letter-spacing: 0.16em; }
@@ -37,7 +61,7 @@ body { margin: 0; background: #11151c; }
 .notes-primary:hover { background: rgba(101, 215, 177, 0.24); }
 
 /* --- mensagens ------------------------------------------------------------ */
-.notes-message { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 8px 12px; border-radius: 8px; font-size: 11px; }
+.notes-message { display: flex; align-items: center; gap: 10px; margin: 8px 18px 0; padding: 8px 12px; border-radius: 8px; font-size: 11px; }
 .notes-message.error { color: #ffb3be; background: rgba(170, 54, 67, 0.14); border: 1px solid rgba(231, 90, 106, 0.3); }
 .notes-message.warning { color: #ffdca5; background: rgba(170, 120, 40, 0.16); border: 1px solid rgba(231, 170, 60, 0.3); }
 .notes-message span { flex: 1; }
@@ -45,7 +69,7 @@ body { margin: 0; background: #11151c; }
 .notes-message button:hover { opacity: 1; }
 
 /* --- corpo ---------------------------------------------------------------- */
-.notes-body { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 14px; flex: 1; min-height: 0; padding-top: 12px; }
+.notes-body { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 14px; flex: 1; min-height: 0; padding: 12px 18px 14px; }
 .notes-view.list-hidden .notes-body { grid-template-columns: 0 minmax(0, 1fr); gap: 0; }
 .notes-view.list-hidden .notes-list { display: none; }
 
@@ -106,6 +130,7 @@ body { margin: 0; background: #11151c; }
 .notes-footer-save:hover { color: #fff; background: #202833; }
 
 @media (max-width: 760px) {
-  .notes-view { padding: 12px; }
-  .notes-body { grid-template-columns: 220px minmax(0, 1fr); }
+  .notes-body { grid-template-columns: 220px minmax(0, 1fr); padding: 10px 12px 12px; }
+  .notes-header { padding: 10px 12px 8px; }
+  .notes-message { margin: 8px 12px 0; }
 }

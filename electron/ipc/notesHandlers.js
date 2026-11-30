@@ -1,4 +1,4 @@
-const { ipcMain } = require('electron');
+const { BrowserWindow, ipcMain } = require('electron');
 const notes = require('../services/notesService');
 const logger = require('../services/logger');
 
@@ -79,6 +79,38 @@ function registerNotesHandlers() {
           .filter(workspace => !workspace.archived && workspace.token)
           .map(({ id, name, color }) => ({ id, name, color }))
       };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+  ipcMain.handle('notes:window', (event, action) => {
+    try {
+      trustedLocalNotes(event);
+      const win = BrowserWindow.fromWebContents(event.sender);
+      if (!win || win.isDestroyed()) return { ok: false, error: 'Janela não encontrada.' };
+      if (action === 'minimize') win.minimize();
+      else if (action === 'toggle-maximize') {
+        if (win.isMaximized()) win.unmaximize();
+        else win.maximize();
+      } else if (action === 'close') win.close();
+      else return { ok: false, error: 'Ação de janela desconhecida.' };
+      return { ok: true, data: true };
+    } catch (error) {
+      return failure(error);
+    }
+  });
+
+  ipcMain.handle('notes:pin', (event, action) => {
+    try {
+      trustedLocalNotes(event);
+      const service = require('../services/workSyncService');
+      const win = BrowserWindow.fromWebContents(event.sender);
+      if (!win || win.isDestroyed()) return { ok: false, error: 'Janela não encontrada.' };
+      const pinned = action === 'toggle'
+        ? service.toggleNativeNotesPinned(win)
+        : service.nativeNotesPinned(win);
+      return { ok: true, data: { pinned } };
     } catch (error) {
       return failure(error);
     }

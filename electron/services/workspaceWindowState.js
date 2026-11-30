@@ -25,7 +25,7 @@ function endpoint(value) {
 function key(workspace, mode) {
   if (
     !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(workspace) ||
-    !["notes", "full", "agenda"].includes(mode)
+    !["notes", "full", "agenda", "native-notes"].includes(mode)
   )
     throw new Error("Workspace/modo inválido");
   return `${workspace}:${mode}`;

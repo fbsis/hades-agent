@@ -238,6 +238,9 @@ function openNativeNotes(workspace = "all") {
     useContentSize: true,
     minWidth: 560,
     minHeight: 420,
+    // Frameless: the window draws its own controls, so no title bar eats space.
+    frame: false,
+    roundedCorners: true,
     backgroundColor: "#11151c",
     title: `Metis — Notas${connection ? " — " + connection.name : ""}`,
     show: false,
@@ -252,6 +255,9 @@ function openNativeNotes(workspace = "all") {
     },
   });
   bindContentProtection(win);
+  // The renderer asks for its own key: pin state and bounds live in settings.
+  win.metisNotesKey = k;
+  if (prefs.pinned) win.setAlwaysOnTop(true, "floating");
   nativeNotesWindows.set(k, win);
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) void shell.openExternal(url);
@@ -294,6 +300,36 @@ function openNativeNotes(workspace = "all") {
 }
 function openNativeNotesWindow() {
   return openNativeNotes("all");
+}
+function nativeNotesPinned(win) {
+  const key = win?.metisNotesKey;
+  return Boolean(key && config().windows[key]?.pinned);
+}
+function toggleNativeNotesPinned(win) {
+  const key = win?.metisNotesKey;
+  if (!key) return false;
+  const pinned = !config().windows[key]?.pinned;
+  preferences(key, { pinned });
+  return pinned;
+}
+/** Asks which workspace to open, like the web notes window used to. */
+function openNativeNotesMenu(parent) {
+  const companies = config().workspaces.filter((w) => !w.archived && w.token);
+  if (companies.length === 1) {
+    openNativeNotes(companies[0].id);
+    return;
+  }
+  const items = companies.length
+    ? [
+        { label: "Todos os workspaces", click: () => openNativeNotes("all") },
+        { type: "separator" },
+        ...companies.map((company) => ({
+          label: company.name,
+          click: () => openNativeNotes(company.id),
+        })),
+      ]
+    : [{ label: "Configurar integração web", click: openPanel }];
+  Menu.buildFromTemplate(items).popup({ window: parent });
 }
 function open(workspace, mode = "notes", toggle = false, instance = "") {
   if (mode === "native-notes") return openNativeNotes(workspace || "all");
@@ -796,6 +832,9 @@ module.exports = {
   openAgendaWindow,
   openNativeNotes,
   openNativeNotesWindow,
+  openNativeNotesMenu,
+  nativeNotesPinned,
+  toggleNativeNotesPinned,
   hideAll,
   preferences,
   config,

@@ -58,8 +58,10 @@ describe('native notes preload', () => {
   it('exposes only the notes surface', () => {
     const { world } = loadNotesPreload();
     expect(Object.keys(world)).toEqual(['metisNativeNotes']);
-    expect(Object.keys(world.metisNativeNotes).sort())
-      .toEqual(['create', 'list', 'openInWeb', 'remove', 'update', 'workspaces']);
+    expect(Object.keys(world.metisNativeNotes).sort()).toEqual([
+      'close', 'create', 'list', 'minimize', 'openInWeb', 'pinStatus',
+      'remove', 'toggleMaximize', 'togglePin', 'update', 'workspaces'
+    ]);
   });
 
   it('routes every call to its own channel', async () => {
@@ -69,6 +71,23 @@ describe('native notes preload', () => {
 
     expect(invoke.mock.calls[0]).toEqual(['notes:list', { workspace: 'all' }]);
     expect(invoke.mock.calls[1]).toEqual(['notes:update', 7, { workspace: 'globo', title: 't', content: 'c', revision: 2 }]);
+  });
+
+  it('drives the frameless window chrome', async () => {
+    const { world, invoke } = loadNotesPreload();
+    await world.metisNativeNotes.minimize();
+    await world.metisNativeNotes.toggleMaximize();
+    await world.metisNativeNotes.close();
+    await world.metisNativeNotes.pinStatus();
+    await world.metisNativeNotes.togglePin();
+
+    expect(invoke.mock.calls).toEqual([
+      ['notes:window', 'minimize'],
+      ['notes:window', 'toggle-maximize'],
+      ['notes:window', 'close'],
+      ['notes:pin', 'status'],
+      ['notes:pin', 'toggle']
+    ]);
   });
 });
 
