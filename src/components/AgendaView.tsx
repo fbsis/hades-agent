@@ -35,7 +35,7 @@ export default function AgendaView() {
   const [notice, setNotice] = useState('');
   const [now, setNow] = useState(() => new Date());
   const [startingId, setStartingId] = useState('');
-  const bridge = window.metisAgenda || window.electron?.metisAgenda as AgendaBridge | undefined;
+  const bridge = window.metisAgenda;
   const range = useMemo(() => rangeFor(date, mode), [date, mode]);
 
   useEffect(() => {

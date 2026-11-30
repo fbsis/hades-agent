@@ -57,10 +57,16 @@ export const getMeetingInactivityState = (
   return now - warningAt >= MEETING_INACTIVITY_FINISH_MS ? 'finish' : 'warning';
 };
 
-export const filterInterviewSessions = (
-  sessions: InterviewSession[],
+/** Fields the session list needs; satisfied by both a full session and its summary. */
+type InterviewSessionFilterable = Pick<
+  InterviewSession,
+  'id' | 'title' | 'status' | 'isTestMode' | 'config'
+>;
+
+export const filterInterviewSessions = <T extends InterviewSessionFilterable>(
+  sessions: T[],
   filters: InterviewSessionFilters
-): InterviewSession[] => {
+): T[] => {
   const query = (filters.query || '').trim().toLocaleLowerCase();
   return sessions.filter(session => {
     if (session.isTestMode) return false;

@@ -8,6 +8,7 @@ import {
   InterviewConfig,
   InterviewFlowStatus,
   InterviewSession,
+  InterviewSessionSummary,
   InterviewTranscriptionStatus,
   TranscriptTurn
 } from '../types/interview';
@@ -45,7 +46,7 @@ const buildTranscriptionVocabulary = (config: InterviewConfig): string[] => [
 export const useInterviewCopilot = (options: { embedded?: boolean; onClosePanel?: () => void } = {}) => {
   const [config, setConfig] = useState<InterviewConfig>(DEFAULT_INTERVIEW_CONFIG);
   const [session, setSession] = useState<InterviewSession | null>(null);
-  const [recentSessions, setRecentSessions] = useState<InterviewSession[]>([]);
+  const [recentSessions, setRecentSessions] = useState<InterviewSessionSummary[]>([]);
   const [flowStatus, setFlowStatus] = useState<InterviewFlowStatus>('idle');
   const [sourceStatuses, setSourceStatuses] = useState<Partial<Record<AudioSource, InterviewTranscriptionStatus>>>({});
   const [selectedTurnId, setSelectedTurnId] = useState<string | null>(null);
@@ -56,6 +57,7 @@ export const useInterviewCopilot = (options: { embedded?: boolean; onClosePanel?
   const [error, setError] = useState('');
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [isPreparingQuickAnswer, setIsPreparingQuickAnswer] = useState(false);
+  const [isFinishing, setIsFinishing] = useState(false);
   const [conversationCopilotActive, setConversationCopilotActive] = useState(false);
   const [conversationSuggestions, setConversationSuggestions] = useState<ConversationSuggestion[]>([]);
   const [selectedConversationSuggestionId, setSelectedConversationSuggestionId] = useState<string | null>(null);
@@ -133,12 +135,18 @@ export const useInterviewCopilot = (options: { embedded?: boolean; onClosePanel?
           || String(b.updatedAt).localeCompare(String(a.updatedAt))
         ))
     );
-    const selectedId = sessionRef.current?.id;
-    if (selectedId && sessionRef.current?.status === 'completed') {
-      const refreshed = sessions.find(item => item.id === selectedId);
-      if (refreshed) {
-        setSession(refreshed);
-        sessionRef.current = refreshed;
+    // The list is a summary. Re-fetch the open session only when it actually
+    // changed, so the summary written after a meeting still appears without
+    // pulling the full transcript on every poll.
+    const selected = sessionRef.current;
+    if (selected?.status === 'completed') {
+      const changed = sessions.find(item => item.id === selected.id);
+      if (changed && changed.updatedAt !== selected.updatedAt) {
+        const refreshed = await electronService.loadInterviewSession(selected.id);
+        if (refreshed && sessionRef.current?.id === refreshed.id) {
+          setSession(refreshed);
+          sessionRef.current = refreshed;
+        }
       }
     }
   }, []);
@@ -455,33 +463,41 @@ export const useInterviewCopilot = (options: { embedded?: boolean; onClosePanel?
 
   const finishSession = useCallback(async (options: { forceCompleted?: boolean } = {}) => {
     const activeSession = sessionRef.current;
-    if (!activeSession) return;
-    if (activeAnswerIdRef.current) await electronService.cancelInterviewAnswer(activeAnswerIdRef.current);
-    await stopListening();
-    if (activeSession.config.saveTranscript || activeSession.config.retainAudio) {
-      await Promise.all((sessionRef.current?.transcript || []).map(turn => (
-        electronService.saveInterviewTurn(activeSession.id, {
-          ...turn,
-          text: `${turn.text}${turn.pendingText}`.trim(),
-          pendingText: ''
-        })
-      )));
+    if (!activeSession || isFinishing) return;
+    setIsFinishing(true);
+    try {
+      if (activeAnswerIdRef.current) await electronService.cancelInterviewAnswer(activeAnswerIdRef.current);
+      await stopListening();
+      if (activeSession.config.saveTranscript || activeSession.config.retainAudio) {
+        // One batch call: the main process used to rewrite the whole store once
+        // per turn, which froze every window for seconds on long transcripts.
+        await electronService.saveInterviewTurns(
+          activeSession.id,
+          (sessionRef.current?.transcript || []).map(turn => ({
+            ...turn,
+            text: `${turn.text}${turn.pendingText}`.trim(),
+            pendingText: ''
+          }))
+        );
+      }
+      const finished = await electronService.finishInterviewSession(activeSession.id, options);
+      if (finished) {
+        setSession(finished);
+        sessionRef.current = finished;
+        setConfig(normalizeInterviewConfig(finished.config));
+        setSelectedTurnId(null);
+        setProgrammaticQuestionDraft('');
+        setActiveAnswerId(null);
+        activeAnswerIdRef.current = null;
+        setSourceStatuses({});
+        setFlowStatus('idle');
+        setError('');
+      }
+      await refreshSessions();
+    } finally {
+      setIsFinishing(false);
     }
-    const finished = await electronService.finishInterviewSession(activeSession.id, options);
-    if (finished) {
-      setSession(finished);
-      sessionRef.current = finished;
-      setConfig(normalizeInterviewConfig(finished.config));
-      setSelectedTurnId(null);
-      setProgrammaticQuestionDraft('');
-      setActiveAnswerId(null);
-      activeAnswerIdRef.current = null;
-      setSourceStatuses({});
-      setFlowStatus('idle');
-      setError('');
-    }
-    await refreshSessions();
-  }, [refreshSessions, setProgrammaticQuestionDraft, stopListening]);
+  }, [isFinishing, refreshSessions, setProgrammaticQuestionDraft, stopListening]);
 
   const savePendingSession = useCallback(async () => {
     setError('');
@@ -512,15 +528,20 @@ export const useInterviewCopilot = (options: { embedded?: boolean; onClosePanel?
     return saved;
   }, [config, refreshSessions]);
 
-  const startTestSession = useCallback(async (savedSession?: InterviewSession) => {
+  const startTestSession = useCallback(async (savedSession?: InterviewSession | InterviewSessionSummary) => {
     if (flowStatus === 'starting' || flowStatus === 'listening' || flowStatus === 'answering') return null;
     setError('');
     setLastSpeechAt(Date.now());
     setFlowStatus('starting');
 
-    let sourceSession = savedSession || null;
+    let sourceSession: InterviewSession | null = null;
     let testSession: InterviewSession | null = null;
     try {
+      if (savedSession) {
+        sourceSession = 'transcript' in savedSession && Array.isArray(savedSession.transcript)
+          ? savedSession
+          : await electronService.loadInterviewSession(savedSession.id);
+      }
       if (!sourceSession) sourceSession = await savePendingSession();
       if (!sourceSession) throw new Error('Nao foi possivel salvar a entrevista pendente para teste.');
       if (sourceSession.status !== 'pending' || sourceSession.config.mode !== 'interview' || sourceSession.isTestMode) {
@@ -1129,7 +1150,18 @@ export const useInterviewCopilot = (options: { embedded?: boolean; onClosePanel?
     setIsSummarizing(false);
   }, [isSummarizing]);
 
-  const loadSession = useCallback((loaded: InterviewSession) => {
+  /**
+   * Opens a session. The list only carries a summary, so the full transcript is
+   * fetched here; an already-complete session is used as is.
+   */
+  const loadSession = useCallback(async (target: InterviewSession | InterviewSessionSummary) => {
+    const loaded = 'transcript' in target && Array.isArray(target.transcript)
+      ? target
+      : await electronService.loadInterviewSession(target.id);
+    if (!loaded) {
+      setError('Nao foi possivel abrir esta reuniao.');
+      return null;
+    }
     const normalized = {
       ...loaded,
       config: normalizeInterviewConfig(loaded.config)
@@ -1150,6 +1182,7 @@ export const useInterviewCopilot = (options: { embedded?: boolean; onClosePanel?
     setConversationSuggestions([]);
     setSelectedConversationSuggestionId(null);
     setConversationExpansion(null);
+    return normalized;
   }, [setProgrammaticQuestionDraft]);
 
   const archiveSession = useCallback(async (sessionId: string) => {
@@ -1158,7 +1191,7 @@ export const useInterviewCopilot = (options: { embedded?: boolean; onClosePanel?
     refreshSessions();
   }, [newSession, refreshSessions]);
 
-  const deleteSession = useCallback(async (target: InterviewSession) => {
+  const deleteSession = useCallback(async (target: InterviewSession | InterviewSessionSummary) => {
     const action = target.status === 'pending' ? 'cancelada e excluida' : 'excluida';
     const confirmed = globalThis.confirm(
       `"${target.title}" sera ${action} permanentemente.\n\n`
@@ -1287,6 +1320,7 @@ export const useInterviewCopilot = (options: { embedded?: boolean; onClosePanel?
     answerLatestQuestion,
     quickAnswer,
     isPreparingQuickAnswer,
+    isFinishing,
     conversationCopilotActive,
     conversationSuggestions,
     selectedConversationSuggestionId,

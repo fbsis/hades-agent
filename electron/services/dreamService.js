@@ -400,6 +400,9 @@ class DreamService {
         };
       });
 
+      // Progress is staged in memory and written once per candidate. Conversation
+      // history reaches hundreds of megabytes, so saving before and after each
+      // network call made every dream cycle feel like a freeze.
       let sessions = jsonStore.getSessions();
       let index = sessions.findIndex(session => session.id === candidate.id);
       if (index < 0) continue;
@@ -407,7 +410,6 @@ class DreamService {
         ...sessions[index],
         mcpMemory: { status: 'sending', servers: serverStates }
       };
-      jsonStore.saveSessions(sessions);
 
       const alreadySynced = Object.entries(previousServers)
         .filter(([, state]) => state?.status === 'synced')

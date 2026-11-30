@@ -171,6 +171,7 @@ contextBridge.exposeInMainWorld('electron', {
   deleteInterviewSession: (sessionId) => ipcRenderer.invoke('interview-delete-session', sessionId),
   summarizeInterviewSession: (sessionId) => ipcRenderer.invoke('interview-summarize-session', sessionId),
   saveInterviewTurn: (sessionId, turn) => ipcRenderer.invoke('interview-save-turn', sessionId, turn),
+  saveInterviewTurns: (sessionId, turns) => ipcRenderer.invoke('interview-save-turns', sessionId, turns),
   startInterviewSource: (options) => ipcRenderer.invoke('interview-start-source', options),
   stopInterviewSource: (sessionId, source) => ipcRenderer.invoke('interview-stop-source', sessionId, source),
   stopInterviewTranscription: (sessionId) => ipcRenderer.invoke('interview-stop-transcription', sessionId),

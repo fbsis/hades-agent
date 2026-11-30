@@ -10,6 +10,7 @@ import type {
   InterviewContextDocument,
   InterviewScreenAnalysis,
   InterviewSession,
+  InterviewSessionSummary,
   InterviewTranscriptDelta,
   InterviewTranscriptionStatus,
   TranscriptTurn
@@ -110,7 +111,7 @@ export interface ElectronAPI {
     options?: { status?: 'active' | 'pending' }
   ) => Promise<IPCResponse<InterviewSession>>;
   createInterviewTestSession: (sourceSessionId: string) => Promise<IPCResponse<InterviewSession>>;
-  listInterviewSessions: () => Promise<IPCResponse<InterviewSession[]>>;
+  listInterviewSessions: () => Promise<IPCResponse<InterviewSessionSummary[]>>;
   listInterviewDocuments: () => Promise<IPCResponse<InterviewContextDocument[]>>;
   saveInterviewDocument: (document: Partial<InterviewContextDocument>) => Promise<IPCResponse<InterviewContextDocument>>;
   deleteInterviewDocument: (documentId: string) => Promise<IPCResponse<boolean>>;
@@ -121,6 +122,7 @@ export interface ElectronAPI {
   deleteInterviewSession: (sessionId: string) => Promise<IPCResponse<boolean>>;
   summarizeInterviewSession: (sessionId: string) => Promise<IPCResponse<InterviewSession>>;
   saveInterviewTurn: (sessionId: string, turn: TranscriptTurn) => Promise<IPCResponse<TranscriptTurn>>;
+  saveInterviewTurns: (sessionId: string, turns: TranscriptTurn[]) => Promise<IPCResponse<TranscriptTurn[]>>;
   startInterviewSource: (options: {
     sessionId: string;
     source: 'interviewer' | 'candidate';

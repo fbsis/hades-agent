@@ -166,6 +166,12 @@ export interface InterviewSession {
   };
 }
 
+/**
+ * Payload of the session list: everything except the heavy per-turn data.
+ * The list never renders a transcript, so the full session is fetched on open.
+ */
+export type InterviewSessionSummary = Omit<InterviewSession, 'transcript' | 'answers' | 'audioArtifacts'>;
+
 export interface InterviewTranscriptDelta {
   sessionId: string;
   source: 'interviewer' | 'candidate';

@@ -1,17 +1,17 @@
 import React, { useMemo, useState } from 'react';
 import { Archive, Edit3, FileText, FlaskConical, FolderOpen, Play, Plus, Search, Trash2, X } from 'lucide-react';
-import { InterviewSession, InterviewSessionStatus, MeetingMode } from '../../types/interview';
+import { InterviewSessionStatus, InterviewSessionSummary, MeetingMode } from '../../types/interview';
 import { filterInterviewSessions } from '../../utils/interview';
 
 interface InterviewListProps {
-  sessions: InterviewSession[];
+  sessions: InterviewSessionSummary[];
   onCreate: () => void;
-  onOpen: (session: InterviewSession) => void;
-  onEdit: (session: InterviewSession) => void;
-  onStart: (session: InterviewSession) => void;
-  onTest: (session: InterviewSession) => void;
+  onOpen: (session: InterviewSessionSummary) => void;
+  onEdit: (session: InterviewSessionSummary) => void;
+  onStart: (session: InterviewSessionSummary) => void;
+  onTest: (session: InterviewSessionSummary) => void;
   onArchive: (sessionId: string) => void;
-  onDelete: (session: InterviewSession) => void;
+  onDelete: (session: InterviewSessionSummary) => void;
   onDocuments: () => void;
 }
 
@@ -27,7 +27,7 @@ const knowledgeStatusLabels: Record<string, string> = {
   failed: 'Falhou'
 };
 
-const knowledgeLabel = (session: InterviewSession) => (
+const knowledgeLabel = (session: InterviewSessionSummary) => (
   knowledgeStatusLabels[session.mcpMemory?.status || ''] || '—'
 );
 

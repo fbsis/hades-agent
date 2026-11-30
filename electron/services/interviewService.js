@@ -81,6 +81,15 @@ class InterviewService {
       .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
   }
 
+  /**
+   * List view payload. Transcripts and answers are what make the store reach
+   * tens of megabytes, and the list never renders them, so they are dropped
+   * here and fetched on demand by getSession.
+   */
+  listSessionSummaries() {
+    return this.listSessions().map(({ transcript, answers, audioArtifacts, ...summary }) => summary);
+  }
+
   getSession(sessionId) {
     return normalizeSession(this.migrateLegacyHistory().find(session => session.id === sessionId) || null);
   }
@@ -256,19 +265,36 @@ class InterviewService {
   }
 
   upsertTurn(sessionId, turn) {
+    const normalized = this.upsertTurns(sessionId, [turn]);
+    return normalized[0] || { ...turn, sessionId };
+  }
+
+  /**
+   * Persists several turns of one session with a single read-modify-write.
+   * Saving a finished meeting used to rewrite the whole store once per turn,
+   * which froze the main process for seconds on long transcripts.
+   */
+  upsertTurns(sessionId, turns = []) {
     const sessions = this.listSessions();
     const sessionIndex = sessions.findIndex(session => session.id === sessionId);
     if (sessionIndex < 0) throw new Error('Sessao de entrevista nao encontrada.');
 
     const session = sessions[sessionIndex];
     const transcript = [...(session.transcript || [])];
-    const turnIndex = transcript.findIndex(item => item.id === turn.id);
-    const normalized = { ...turn, sessionId };
-    if (turnIndex < 0) transcript.push(normalized);
-    else transcript[turnIndex] = { ...transcript[turnIndex], ...normalized };
+    const normalized = [];
+    for (const turn of turns) {
+      if (!turn?.id) continue;
+      const turnIndex = transcript.findIndex(item => item.id === turn.id);
+      const next = { ...turn, sessionId };
+      if (turnIndex < 0) transcript.push(next);
+      else transcript[turnIndex] = { ...transcript[turnIndex], ...next };
+      normalized.push(next);
+    }
 
-    sessions[sessionIndex] = { ...session, transcript, updatedAt: new Date().toISOString() };
-    store.saveInterviewSessions(sessions);
+    if (normalized.length > 0) {
+      sessions[sessionIndex] = { ...session, transcript, updatedAt: new Date().toISOString() };
+      store.saveInterviewSessions(sessions);
+    }
     return normalized;
   }
 

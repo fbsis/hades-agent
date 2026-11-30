@@ -285,6 +285,9 @@ class ElectronService {
   async saveInterviewTurn(sessionId: string, turn: TranscriptTurn) {
     return await this.handleResponse(this.electron?.saveInterviewTurn(sessionId, turn), null, 'saveInterviewTurn');
   }
+  async saveInterviewTurns(sessionId: string, turns: TranscriptTurn[]) {
+    return await this.handleResponse(this.electron?.saveInterviewTurns(sessionId, turns), [], 'saveInterviewTurns');
+  }
   async startInterviewSource(options: {
     sessionId: string;
     source: 'interviewer' | 'candidate';

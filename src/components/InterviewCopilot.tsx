@@ -5,6 +5,7 @@ import '../styles/agenda.css';
 import {
   Check,
   Headphones,
+  LoaderCircle,
   Mic,
   Minus,
   Pin,
@@ -22,7 +23,7 @@ import { InterviewTranscript } from './interview/InterviewTranscript';
 import { InterviewAnswerPane } from './interview/InterviewAnswerPane';
 import { InterviewList } from './interview/InterviewList';
 import { InterviewDetails } from './interview/InterviewDetails';
-import { DEFAULT_INTERVIEW_CONFIG, InterviewContextDocument, InterviewSession, QuickMeetingRequest } from '../types/interview';
+import { DEFAULT_INTERVIEW_CONFIG, InterviewContextDocument, InterviewSession, InterviewSessionSummary, QuickMeetingRequest } from '../types/interview';
 import { InterviewDocuments } from './interview/InterviewDocuments';
 import { ConversationSuggestionsPane } from './interview/ConversationSuggestionsPane';
 import { InterviewTestSimulator } from './interview/InterviewTestSimulator';
@@ -94,9 +95,10 @@ const InterviewCopilot: React.FC<InterviewCopilotProps> = ({ embedded = false, o
     void copilot.startListening();
   }, [copilot.session?.id, copilot.startListening, startSessionId]);
 
-  const openSession = (session: InterviewSession) => {
-    copilot.loadSession(session);
-    setView(session.status === 'completed' ? 'details' : session.status === 'active' ? 'live' : 'form');
+  const openSession = async (session: InterviewSessionSummary) => {
+    const loaded = await copilot.loadSession(session);
+    if (!loaded) return;
+    setView(loaded.status === 'completed' ? 'details' : loaded.status === 'active' ? 'live' : 'form');
   };
 
   const createSession = async () => {
@@ -237,13 +239,23 @@ const InterviewCopilot: React.FC<InterviewCopilotProps> = ({ embedded = false, o
                 type="button"
                 className="interview-quick-answer-button"
                 onClick={copilot.quickAnswer}
-                disabled={copilot.isPreparingQuickAnswer}
+                disabled={copilot.isPreparingQuickAnswer || copilot.isFinishing}
                 title="Atualizar a transcrição e gerar uma resposta rápida"
               >
                 <Zap size={14} />
                 {copilot.isPreparingQuickAnswer ? 'Preparando' : 'Resposta rapida'}
               </button>
-              <button type="button" className="interview-finish-button" onClick={() => finishAndReturnToList()} title={copilot.session.isTestMode ? 'Sair sem concluir a entrevista' : 'Finalizar reunião'}><Check size={15} /> {copilot.session.isTestMode ? 'Sair do teste' : 'Finalizar'}</button>
+              <button
+                type="button"
+                className="interview-finish-button"
+                onClick={() => finishAndReturnToList()}
+                disabled={copilot.isFinishing}
+                title={copilot.session.isTestMode ? 'Sair sem concluir a entrevista' : 'Finalizar reunião'}
+              >
+                {copilot.isFinishing
+                  ? <><LoaderCircle className="spin" size={15} /> Finalizando…</>
+                  : <><Check size={15} /> {copilot.session.isTestMode ? 'Sair do teste' : 'Finalizar'}</>}
+              </button>
             </>
           )}
           {!embedded && (
@@ -270,10 +282,11 @@ const InterviewCopilot: React.FC<InterviewCopilotProps> = ({ embedded = false, o
           onCreate={createSession}
           onOpen={openSession}
           onEdit={openSession}
-          onStart={session => {
-            copilot.loadSession(session);
-            if (session.status === 'active') setView('live');
-            else setStartSessionId(session.id);
+          onStart={async session => {
+            const loaded = await copilot.loadSession(session);
+            if (!loaded) return;
+            if (loaded.status === 'active') setView('live');
+            else setStartSessionId(loaded.id);
           }}
           onTest={session => { void copilot.startTestSession(session); }}
           onArchive={copilot.archiveSession}

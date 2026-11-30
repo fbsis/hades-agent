@@ -59,7 +59,7 @@ function registerInterviewHandlers() {
     interviewService.createTestSession(sourceSessionId)
   )));
 
-  ipcMain.handle('interview-list-sessions', wrap(() => interviewService.listSessions()));
+  ipcMain.handle('interview-list-sessions', wrap(() => interviewService.listSessionSummaries()));
   ipcMain.handle('interview-list-documents', wrap(() => interviewService.listDocuments()));
   ipcMain.handle('interview-save-document', wrap((event, document) => interviewService.saveDocument(document || {})));
   ipcMain.handle('interview-delete-document', wrap((event, documentId) => interviewService.deleteDocument(documentId)));
@@ -104,6 +104,10 @@ function registerInterviewHandlers() {
 
   ipcMain.handle('interview-save-turn', wrap((event, sessionId, turn) => (
     interviewService.upsertTurn(sessionId, turn)
+  )));
+
+  ipcMain.handle('interview-save-turns', wrap((event, sessionId, turns) => (
+    interviewService.upsertTurns(sessionId, Array.isArray(turns) ? turns : [])
   )));
 
   ipcMain.handle('interview-start-source', wrap((event, options) => (
